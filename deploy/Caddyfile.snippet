@@ -1,0 +1,11 @@
+# Reverse proxy block for Rencang-Rancang (Docker Caddy v2)
+# Upstream binds on Docker bridge gateway 172.18.0.1:3100 (closed from public internet).
+# flush_interval -1 ensures SSE document streaming reaches the browser in real time.
+
+rencang-rancang.hddkrsa.my.id {
+    encode zstd gzip
+
+    reverse_proxy 172.18.0.1:3100 {
+        flush_interval -1
+    }
+}

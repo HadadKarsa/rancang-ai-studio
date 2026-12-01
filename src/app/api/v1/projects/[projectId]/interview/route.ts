@@ -86,13 +86,16 @@ export const PUT = withRoute(async (ctx) => {
     const runtimeOverride = parseRuntimeModelOverride(ctx.req);
     const outputLanguage = parseOutputLanguage(ctx.req);
     nextTurn = await startInterviewTurn({ userId: ctx.session.user.id, sessionId: active.id, runtimeOverride, outputLanguage });
+    if (nextTurn.isComplete) {
+      await updateProject(projectId, ctx.session.user.id, { status: 'ready' });
+    }
   } else if (result.isComplete) {
-    const { finalizeInterview } = await import('@/lib/services/interview');
     await finalizeInterview({ userId: ctx.session.user.id, sessionId: active.id });
-    void updateProject(projectId, ctx.session.user.id, { status: 'ready' });
+    await updateProject(projectId, ctx.session.user.id, { status: 'ready' });
   }
 
-  return Response.json({ ...result, nextTurn });
+  const isComplete = result.isComplete || Boolean(nextTurn?.isComplete);
+  return Response.json({ ...result, isComplete, nextTurn });
 }, { bucket: 'generate' });
 
 const patchSchema = z.object({

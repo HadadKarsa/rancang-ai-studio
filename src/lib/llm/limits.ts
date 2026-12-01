@@ -15,6 +15,9 @@ export function isTruncated(finishReason: string | null | undefined): boolean {
   return finishReason === 'length';
 }
 
+/** Default output token ceiling for new presets, BYOK, and managed calls (v0.3.0). */
+export const DEFAULT_MAX_OUTPUT_TOKENS = 32768;
+
 /**
  * Output budget for a call. Thinking tokens come out of the same budget as the
  * answer, so a reasoning preset needs the agreed floor or the answer truncates

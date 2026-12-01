@@ -3,13 +3,15 @@ import { withRoute, parseJson } from '@/lib/api/middleware';
 import { createProjectWithScaffold, listProjectsByUser } from '@/lib/db/repositories/projects';
 import { listTagsForUser, createTag, attachTagsToProject } from '@/lib/db/repositories/templates';
 import { ValidationError } from '@/lib/errors';
-import { DOCUMENT_TYPES, PROJECT_PURPOSES } from '@/lib/db/enums';
+import { DATABASE_ENGINES, DOCUMENT_TYPES, PROJECT_PURPOSES } from '@/lib/db/enums';
 
 const createSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(2000).optional(),
   /** Optional: omitted or null keeps the v0.2.2 behaviour. */
   purpose: z.enum(PROJECT_PURPOSES).nullable().optional(),
+  /** Optional target database engine / ORM (v0.3.1). */
+  databaseEngine: z.enum(DATABASE_ENGINES).nullable().optional(),
   templateId: z.string().optional(),
   presetId: z.string().optional(),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
@@ -32,6 +34,7 @@ export const POST = withRoute(async (ctx) => {
     name: input.name,
     description: input.description,
     purpose: input.purpose ?? null,
+    databaseEngine: input.databaseEngine ?? null,
     templateId: input.templateId ?? null,
     defaultPresetId: input.presetId ?? null,
     accentColor: input.accentColor,

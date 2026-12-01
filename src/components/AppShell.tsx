@@ -164,13 +164,13 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-13 shrink-0 items-center justify-between gap-2 border-b border-line bg-canvas/95 px-4 backdrop-blur-xs sm:gap-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2">
+        <header className="sticky top-0 z-30 flex h-15 shrink-0 items-center justify-between gap-2 border-b border-line bg-canvas px-3 sm:gap-3 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
               aria-label={t('Buka menu navigasi', 'Open navigation menu')}
-              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-sm font-medium text-ink md:hidden hover:bg-subtle"
+              className="rr-btn inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-sm font-medium text-ink md:hidden hover:bg-subtle"
             >
               <Menu className="h-4 w-4" aria-hidden="true" />
               <span>Menu</span>
@@ -181,11 +181,11 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
                 <>
                   <Link
                     href="/studio"
-                    className="shrink-0 text-ink-2 transition-colors hover:text-ink"
+                    className="hidden sm:inline shrink-0 text-ink-2 transition-colors hover:text-ink"
                   >
                     Studio
                   </Link>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
+                  <ChevronRight className="hidden sm:inline h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
                   <span className="truncate font-medium text-ink">
                     {projectBreadcrumb ?? t('Proyek', 'Project')}
                   </span>
@@ -200,7 +200,7 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
             {loaded && !hasAnyModel ? (
               <Link
                 href="/models"
-                className="inline-flex min-h-9 items-center rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink hover:border-line-strong hover:bg-subtle"
+                className="rr-btn inline-flex min-h-11 items-center rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-subtle sm:min-h-10"
               >
                 {t('Atur model', 'Set model')}
               </Link>
@@ -219,7 +219,7 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
                   value={currentValue}
                   disabled={!loaded || busy}
                   onChange={(e) => void chooseModel(e.target.value)}
-                  className="min-h-11 max-w-[34vw] cursor-pointer rounded-lg border border-line bg-surface px-2.5 font-mono text-xs text-ink transition-colors hover:border-line-strong focus:border-accent sm:min-h-9 sm:max-w-60"
+                  className="min-h-11 max-w-[36vw] cursor-pointer rounded-lg border border-line-strong bg-surface px-2 font-mono text-xs text-ink transition-colors focus:border-accent sm:min-h-10 sm:max-w-56 sm:px-2.5"
                 >
                   <option value="" disabled>
                     {loaded ? t('Pilih model', 'Select model') : t('Memuat...', 'Loading...')}
@@ -252,16 +252,16 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
               type="button"
               onClick={() => setPaletteOpen(true)}
               aria-label={t('Buka palet perintah (Ctrl+K)', 'Open command palette (Ctrl+K)')}
-              className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-line bg-surface px-2.5 text-xs text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+              className="rr-btn inline-flex h-11 w-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface text-xs text-ink-2 transition-colors hover:bg-subtle hover:text-ink sm:h-10 sm:w-auto sm:px-3"
             >
-              <Search className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+              <Search className="h-4 w-4 text-ink-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               <span className="hidden md:inline">{t('Cari', 'Search')}</span>
               <kbd className="hidden lg:inline-flex items-center rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[10.5px] text-ink-3">
                 ⌘K
               </kbd>
             </button>
 
-            <LanguageToggle />
+            <LanguageToggle className="hidden sm:inline-flex" />
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -273,7 +273,7 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
                       ? t('Beralih ke mode terang', 'Switch to light mode')
                       : t('Beralih ke mode gelap', 'Switch to dark mode')
                   }
-                  className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-line bg-surface text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+                  className="rr-btn hidden sm:inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-line-strong bg-surface text-ink-2 transition-colors hover:bg-subtle hover:text-ink"
                 >
                   {theme === 'dark' ? (
                     <Sun className="h-4 w-4" aria-hidden="true" />
@@ -291,7 +291,7 @@ function ShellInner({ children, initialUser }: { children: React.ReactNode; init
           </div>
         </header>
 
-        <main className="min-w-0 flex-1">{children}</main>
+        <main id="main-content" className="min-w-0 flex-1">{children}</main>
       </div>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />

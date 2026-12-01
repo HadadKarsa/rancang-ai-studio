@@ -14,13 +14,16 @@ import {
   PanelLeftOpen,
   LogOut,
   X,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { api } from '@/lib/client/api';
 import { clearByokSession } from '@/lib/client/byokSession';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { BrandMark } from '@/components/BrandMark';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { cn } from '@/lib/cn';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui';
+import { Tooltip, TooltipContent, TooltipTrigger, useTheme } from '@/components/ui';
 
 interface NavGroup {
   label: string;
@@ -31,24 +34,6 @@ interface NavGroup {
     icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   }[];
 }
-
-const NAV_GROUPS: NavGroup[] = [
-  {
-    label: 'Ruang kerja',
-    items: [
-      { href: '/studio', label: 'Studio', hint: 'Proyek dan wawancara', icon: FolderKanban },
-      { href: '/library', label: 'Library', hint: 'Artefak yang disimpan', icon: BookMarked },
-    ],
-  },
-  {
-    label: 'Konfigurasi',
-    items: [
-      { href: '/models', label: 'Models', hint: 'Model dan kredensial', icon: SlidersHorizontal },
-      { href: '/profile', label: 'Profil', hint: 'Nama, email, dan kata sandi', icon: UserRound },
-      { href: '/docs', label: 'Dokumentasi', hint: 'Panduan memakai Rencang-Rancang', icon: BookOpen },
-    ],
-  },
-];
 
 const STORE_KEY = 'rancang.rail.collapsed';
 
@@ -68,6 +53,7 @@ export interface RailProps {
 export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
   const pathname = usePathname();
   const { t } = useLocale();
+  const { theme, toggleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
@@ -166,8 +152,8 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
             onClick={toggle}
             aria-expanded={!collapsed}
             aria-controls="studio-rail-nav"
-            aria-label="Ciutkan bilah samping"
-            title="Ciutkan bilah samping"
+            aria-label={t('Ciutkan bilah samping', 'Collapse sidebar')}
+            title={t('Ciutkan bilah samping', 'Collapse sidebar')}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-hover hover:text-ink"
           >
             <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
@@ -178,8 +164,8 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
           <button
             type="button"
             onClick={closeOnNav}
-            aria-label="Tutup menu navigasi"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-2 hover:bg-hover hover:text-ink"
+            aria-label={t('Tutup menu navigasi', 'Close navigation menu')}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink-2 hover:bg-hover hover:text-ink"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -193,8 +179,8 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
             onClick={toggle}
             aria-expanded={!collapsed}
             aria-controls="studio-rail-nav"
-            aria-label="Lebarkan bilah samping"
-            title="Lebarkan bilah samping"
+            aria-label={t('Lebarkan bilah samping', 'Expand sidebar')}
+            title={t('Lebarkan bilah samping', 'Expand sidebar')}
             className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-hover hover:text-ink"
           >
             <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -204,7 +190,7 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
 
       <nav
         id={closeOnNav ? 'studio-mobile-nav' : 'studio-rail-nav'}
-        aria-label="Navigasi utama"
+        aria-label={t('Navigasi utama', 'Primary navigation')}
         className="flex-1 overflow-y-auto px-3 py-5 space-y-6"
       >
         {navGroups.map((group) => (
@@ -268,7 +254,34 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
         ))}
       </nav>
 
-      <footer className="shrink-0 border-t border-line p-2.5">
+      <footer className="shrink-0 border-t border-line p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+        {closeOnNav && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-lg border border-line/70 bg-canvas/70 px-2.5 py-2 sm:hidden">
+            <LanguageToggle />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                theme === 'dark'
+                  ? t('Beralih ke mode terang', 'Switch to light mode')
+                  : t('Beralih ke mode gelap', 'Switch to dark mode')
+              }
+              className="rr-btn inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-subtle"
+            >
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-ink-2" aria-hidden="true" />
+                  <span>{t('Terang', 'Light')}</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-ink-2" aria-hidden="true" />
+                  <span>{t('Gelap', 'Dark')}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
         {!isCompact && (
           <Link
             href="/profile"
@@ -299,10 +312,10 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
           type="button"
           onClick={() => void signOut()}
           disabled={signingOut}
-          aria-label="Keluar dari akun"
-          title={isCompact ? 'Keluar' : undefined}
+          aria-label={t('Keluar dari akun', 'Sign out')}
+          title={isCompact ? t('Keluar', 'Sign out') : undefined}
           className={cn(
-            'flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink-2 transition-colors hover:bg-hover hover:text-ink',
+            'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-ink-2 transition-colors hover:bg-hover hover:text-ink',
             isCompact && 'justify-center px-0',
           )}
         >
@@ -332,14 +345,14 @@ export function Rail({ mobileOpen = false, onMobileClose, user }: RailProps) {
           className="fixed inset-0 z-50 flex md:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Navigasi studio"
+          aria-label={t('Navigasi studio', 'Studio navigation')}
         >
           <div
             className="fixed inset-0 bg-scrim backdrop-blur-[2px]"
             onClick={onMobileClose}
             aria-hidden="true"
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-line bg-sidebar shadow-popover">
+          <aside className="relative z-10 flex h-dvh w-72 max-w-[86vw] flex-col border-r border-line bg-sidebar shadow-popover">
             {renderNav(false, onMobileClose)}
           </aside>
         </div>

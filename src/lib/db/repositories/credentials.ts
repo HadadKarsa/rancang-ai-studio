@@ -2,6 +2,7 @@ import { execute, query, queryOne } from '../client';
 import { mapCredentialPublic, mapLlmPreset, type LlmPreset, type LlmPresetRow, type ProviderCredentialPublic, type ProviderCredentialRow } from '../types';
 import type { ProviderId, ReasoningEffort } from '../enums';
 import { newId, nowIso } from '@/lib/ids';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/lib/llm/limits';
 
 // ── provider_credentials ─────────────────────────────────────────────────────
 
@@ -147,7 +148,7 @@ export async function createPreset(input: SavePresetInput): Promise<LlmPreset> {
        (id, user_id, name, description, provider, credential_id, model_id, base_url, temperature, max_tokens, top_p, system_persona, reasoning_effort, is_default, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, input.userId, input.name, input.description ?? null, input.provider, input.credentialId ?? null, input.modelId, input.baseUrl ?? null,
-     input.temperature ?? 0.7, input.maxTokens ?? 8192, input.topP ?? 1.0, input.systemPersona ?? null, input.reasoningEffort ?? null, input.isDefault === true ? 1 : 0, now, now],
+     input.temperature ?? 0.7, input.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS, input.topP ?? 1.0, input.systemPersona ?? null, input.reasoningEffort ?? null, input.isDefault === true ? 1 : 0, now, now],
   );
   const row = await getPresetRowById(id);
   if (!row) throw new Error('preset insert vanished');

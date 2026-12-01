@@ -24,6 +24,13 @@ export const PROJECT_STATUSES: readonly ProjectStatus[] = ['draft', 'interviewin
 export type ProjectPurpose = 'documentation' | 'team' | 'ai_agent';
 export const PROJECT_PURPOSES: readonly ProjectPurpose[] = ['documentation', 'team', 'ai_agent'];
 
+/**
+ * Target database engine / ORM chosen for the project's technical specs (v0.3.1).
+ * `null` lets the model choose the best fit automatically.
+ */
+export type DatabaseEngine = 'postgresql' | 'mysql' | 'sqlite' | 'prisma';
+export const DATABASE_ENGINES: readonly DatabaseEngine[] = ['postgresql', 'mysql', 'sqlite', 'prisma'];
+
 export type InterviewStatus = 'active' | 'completed' | 'abandoned';
 export type MessageRole = 'assistant' | 'user' | 'system';
 export type VersionSource = 'initial' | 'regenerate' | 'manual_edit' | 'restore';

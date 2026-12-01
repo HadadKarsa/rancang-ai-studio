@@ -4,6 +4,7 @@ import { resolveProvider } from '@/lib/llm/credentials';
 import type { OutputLanguage, RuntimeModelOverride } from '@/lib/llm/runtimeOverride';
 import { buildDocumentPrompt, type GenerationInput } from '@/lib/llm/prompts';
 import { assertProjectOwnership, loadTranscript } from './interview';
+import { loadUpstreamDocuments, markDownstreamStale } from './upstreamContext';
 import { getProjectById } from '@/lib/db/repositories/projects';
 import { getDocumentByType, setDocumentStatus, createVersionSnapshot, getCurrentVersion } from '@/lib/db/repositories/documents';
 import { createRun, markRunFailed, markRunSucceeded, markRunAborted, findActiveRunForDocument } from '@/lib/db/repositories/generationRuns';
@@ -72,14 +73,19 @@ export async function streamDocumentGeneration(params: StreamDocumentParams): Pr
     baseUrl: resolved.baseUrl, presetBaseUrl: resolved.presetBaseUrl,
   });
 
-  const assets = await listInjectedAssets(params.projectId);
+  const [assets, upstreamDocuments] = await Promise.all([
+    listInjectedAssets(params.projectId),
+    loadUpstreamDocuments(params.projectId, params.documentType),
+  ]);
   const generationInput: GenerationInput = {
     projectName: project.name,
     projectDescription: project.description,
     projectPurpose: project.purpose,
+    databaseEngine: project.databaseEngine,
     interviewTranscript: transcript,
     baselineAssumptions: template?.baselineAssumptions ?? [],
     injectedAssets: assets.filter((a) => a.contentText).map((a) => ({ name: a.name, content: a.contentText as string })),
+    upstreamDocuments,
     userInstruction: params.instructions ?? undefined,
     outputLanguage: params.outputLanguage,
   };
@@ -159,6 +165,7 @@ export async function streamDocumentGeneration(params: StreamDocumentParams): Pr
           createdByUserId: params.userId,
         });
         await setDocumentStatus(doc.id, 'ready');
+        await markDownstreamStale(params.projectId, params.documentType);
         await markRunSucceeded(run.id, {
           promptTokens: event.usage?.inputTokens ?? null,
           completionTokens: event.usage?.outputTokens ?? null,

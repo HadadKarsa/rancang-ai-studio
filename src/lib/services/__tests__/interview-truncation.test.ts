@@ -120,4 +120,69 @@ describe('interview turn and truncated output', () => {
     expect(messages.length).toBe(1);
     expect(messages[0]?.content).toBe('Siapa penggunanya?');
   });
+
+  it('keeps the session active when asking the final question so the user can submit their last answer', async () => {
+    const sessionId = await seedSession(); // total_steps = 6
+    const userId = `usr_iv_${seq}`;
+    const { appendUserAnswer, startInterviewTurn, finalizeInterview } = await import('@/lib/services/interview');
+    const { getSessionById } = await import('@/lib/db/repositories/interviews');
+
+    // Submit 5 answers (so the next assistant turn is question 6 of 6).
+    for (let i = 1; i <= 5; i += 1) {
+      const ans = await appendUserAnswer({ userId, sessionId, content: `Jawaban ${i}` });
+      expect(ans.isComplete).toBe(false);
+    }
+
+    // Even if the model mistakenly sets isComplete: true on the final question while offering suggestions,
+    // the session must stay active so the user can reply.
+    currentModel = model(
+      'stop',
+      JSON.stringify({
+        question: 'Pertanyaan terakhir: butuh integrasi pembayaran?',
+        suggestions: ['Ya, QRIS', 'Belum perlu'],
+        isComplete: true,
+        reasoning: 'final check',
+      }),
+    );
+
+    const lastQuestion = await startInterviewTurn({ userId, sessionId });
+    expect(lastQuestion.isComplete).toBe(false);
+
+    const afterAsk = await getSessionById(sessionId);
+    expect(afterAsk?.status).toBe('active');
+
+    // User clicks suggestion / submits the 6th answer -> succeeds and marks complete.
+    const finalAnswer = await appendUserAnswer({ userId, sessionId, content: 'Ya, QRIS' });
+    expect(finalAnswer.questionIndex).toBe(6);
+    expect(finalAnswer.isComplete).toBe(true);
+
+    await finalizeInterview({ userId, sessionId });
+    const afterFinal = await getSessionById(sessionId);
+    expect(afterFinal?.status).toBe('completed');
+  });
+
+  it('completes the session immediately when the model sends a closing wrap-up with no question or suggestions', async () => {
+    const sessionId = await seedSession();
+    const userId = `usr_iv_${seq}`;
+    const { appendUserAnswer, startInterviewTurn } = await import('@/lib/services/interview');
+    const { getSessionById } = await import('@/lib/db/repositories/interviews');
+
+    await appendUserAnswer({ userId, sessionId, content: 'Ide lengkap aplikasi kasir bengkel' });
+
+    currentModel = model(
+      'stop',
+      JSON.stringify({
+        question: 'Terima kasih, konteks sudah lengkap untuk menulis seluruh spesifikasi.',
+        suggestions: [],
+        isComplete: true,
+        reasoning: 'enough context',
+      }),
+    );
+
+    const wrapUp = await startInterviewTurn({ userId, sessionId });
+    expect(wrapUp.isComplete).toBe(true);
+
+    const session = await getSessionById(sessionId);
+    expect(session?.status).toBe('completed');
+  });
 });

@@ -5,12 +5,13 @@ import { buildModel, buildProviderOptions } from '@/lib/llm/registry';
 import { generateText, streamText } from 'ai';
 import { getProjectById } from '@/lib/db/repositories/projects';
 import {
-  getDocumentByType, getCurrentVersion, setDocumentStatus, createVersionSnapshot,
+  getDocumentByType, setDocumentStatus, createVersionSnapshot,
 } from '@/lib/db/repositories/documents';
 import { createRun, markRunFailed, markRunSucceeded } from '@/lib/db/repositories/generationRuns';
 import { getTemplateById } from '@/lib/db/repositories/templates';
 import { listInjectedAssets } from '@/lib/db/repositories/assets';
 import { buildDocumentPrompt } from '@/lib/llm/prompts';
+import { loadUpstreamDocuments, markDownstreamStale } from './upstreamContext';
 import { NotFoundError } from '@/lib/errors';
 import { OUTPUT_TRUNCATED, OUTPUT_TRUNCATED_MESSAGE, isTruncated, resolveMaxOutputTokens } from '@/lib/llm/limits';
 import type { DocumentType } from '@/lib/db/enums';
@@ -117,28 +118,23 @@ function providerRateLimited(error: unknown): boolean {
   return /\b429\b|rate.limit|too many requests/i.test(error instanceof Error ? error.message : String(error));
 }
 
-/** Prompt for one document, fed the documents already written this batch. */
+/** Prompt for one document, fed all already-ready upstream documents from DB (including across resumed batches). */
 async function promptFor(
   ctx: BatchContext,
   projectId: string,
   type: DocumentType,
-  written: DocumentType[],
 ): Promise<{ system: string; prompt: string }> {
-  const priorContext: { name: string; content: string }[] = [];
-  for (const prior of written) {
-    const priorDoc = await getDocumentByType(projectId, prior);
-    if (!priorDoc) continue;
-    const version = await getCurrentVersion(priorDoc.id);
-    if (version) priorContext.push({ name: prior, content: version.contentMd.slice(0, 12_000) });
-  }
+  const upstreamDocuments = await loadUpstreamDocuments(projectId, type);
 
   return buildDocumentPrompt(type, {
     projectName: ctx.project.name,
     projectDescription: ctx.project.description,
     projectPurpose: ctx.project.purpose,
+    databaseEngine: ctx.project.databaseEngine,
     interviewTranscript: ctx.transcript,
     baselineAssumptions: ctx.baselineAssumptions,
-    injectedAssets: [...ctx.assets, ...priorContext],
+    injectedAssets: ctx.assets,
+    upstreamDocuments,
     outputLanguage: ctx.outputLanguage,
   });
 }
@@ -181,6 +177,7 @@ async function persistDocument(input: PersistInput): Promise<void> {
     generationMs: latency, createdByUserId: userId,
   });
   await setDocumentStatus(documentId, 'ready');
+  await markDownstreamStale(projectId, type);
   await markRunSucceeded(run.id, {
     promptTokens: input.usage?.inputTokens ?? null, completionTokens: input.usage?.outputTokens ?? null,
     latencyMs: latency,
@@ -231,7 +228,7 @@ export async function generateAllDocuments(opts: BatchOptions): Promise<BatchRes
     await setDocumentStatus(doc.id, 'generating');
     const started = Date.now();
     try {
-      const prompt = await promptFor(ctx, opts.projectId, type, result.generated);
+      const prompt = await promptFor(ctx, opts.projectId, type);
       const maxOutputTokens = resolveMaxOutputTokens({
         maxTokens: ctx.resolved.maxTokens,
         reasoningEffort: ctx.resolved.reasoningEffort,
@@ -244,12 +241,12 @@ export async function generateAllDocuments(opts: BatchOptions): Promise<BatchRes
         providerOptions: buildProviderOptions(ctx.resolved.provider, ctx.resolved.reasoningEffort, maxOutputTokens),
       });
       // A truncated answer is a prefix, not a document: it is not persisted, it
-      // is not added to `result.generated`, and so `promptFor` never feeds it to
-      // the next document as prior context.
+      // is not added to `result.generated`, and downstream docs halt so they never
+      // run blind without their upstream contract.
       if (isTruncated(res.finishReason)) {
         await recordTruncation(opts.projectId, doc.id, type, ctx.resolved);
         result.failed.push({ type, error: OUTPUT_TRUNCATED_MESSAGE });
-        continue;
+        break;
       }
       await persistDocument({
         projectId: opts.projectId, documentId: doc.id, type, text: res.text,
@@ -259,7 +256,8 @@ export async function generateAllDocuments(opts: BatchOptions): Promise<BatchRes
     } catch (e) {
       await recordFailure(opts.projectId, doc.id, type, ctx.resolved, e);
       result.failed.push({ type, error: e instanceof Error ? e.message : String(e) });
-      if (providerRateLimited(e)) break;
+      // Stop downstream docs in this batch so Tasks/Memory never drift from a missing upstream spec.
+      break;
     }
   }
 
@@ -324,7 +322,7 @@ export async function* generateAllDocumentsStream(
     let usage: { inputTokens?: number | null; outputTokens?: number | null } | null = null;
 
     try {
-      const prompt = await promptFor(ctx, opts.projectId, type, result.generated);
+      const prompt = await promptFor(ctx, opts.projectId, type);
       const maxOutputTokens = resolveMaxOutputTokens({
         maxTokens: ctx.resolved.maxTokens,
         reasoningEffort: ctx.resolved.reasoningEffort,
@@ -361,8 +359,9 @@ export async function* generateAllDocumentsStream(
         const message = e instanceof Error ? e.message : String(e);
         result.failed.push({ type, error: message });
         yield { event: 'error', data: { type, message } };
-        if (providerRateLimited(e)) break;
-        continue;
+        // Dependency gate: stop batch so downstream docs never run without this upstream contract.
+        void providerRateLimited(e);
+        break;
       }
     }
 
@@ -390,18 +389,16 @@ export async function* generateAllDocumentsStream(
       const message = 'Model mengembalikan teks kosong';
       result.failed.push({ type, error: message });
       yield { event: 'error', data: { type, message } };
-      continue;
+      break;
     }
 
     // Truncated: the streamed prefix is not a document. Nothing is persisted
-    // (no version, so it cannot be read back as finished work) and the type is
-    // absent from `result.generated`, so it never becomes context for the next
-    // document.
+    // and downstream documents halt so they never run blind without this spec.
     if (truncated) {
       await recordTruncation(opts.projectId, doc.id, type, ctx.resolved);
       result.failed.push({ type, error: OUTPUT_TRUNCATED_MESSAGE });
       yield { event: 'error', data: { type, message: OUTPUT_TRUNCATED_MESSAGE } };
-      continue;
+      break;
     }
 
     try {

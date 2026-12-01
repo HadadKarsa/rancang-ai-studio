@@ -90,7 +90,7 @@ function CopySnippet({ label, content }: { label: string; content: string }) {
   );
 }
 
-export default function DocsPage() {
+export function DocsView() {
   const { locale, t } = useLocale();
   const catalog = useMemo(() => getDocsCatalog(locale), [locale]);
   const [query, setQuery] = useState('');
@@ -166,9 +166,7 @@ export default function DocsPage() {
         <div className="max-w-2xl space-y-2">
           <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-accent-ink">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>
-              Rencang-Rancang · {APP_VERSION}
-            </span>
+            <span>Rencang-Rancang · {APP_VERSION}</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
             {catalog.pageTitle}

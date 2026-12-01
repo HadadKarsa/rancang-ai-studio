@@ -11,6 +11,7 @@ import { ProviderNotConfiguredError, ValidationError } from '@/lib/errors';
 import type { ReasoningEffort } from '@/lib/db/enums';
 import type { ProviderCredentialPublic } from '@/lib/db/types';
 import type { ResolvedProvider } from './credentials';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './limits';
 
 export interface ManagedEnvConfig {
   label: string;
@@ -201,7 +202,7 @@ export function resolveManagedEnvProvider(opts?: {
     baseUrl: cfg.baseUrl,
     presetBaseUrl: null,
     temperature: 0.7,
-    maxTokens: 8192,
+    maxTokens: DEFAULT_MAX_OUTPUT_TOKENS,
     topP: 1.0,
     systemPersona: null,
     presetId: null,
@@ -258,7 +259,7 @@ export async function resolveManagedProvider(opts?: {
       baseUrl: credRow.base_url ?? null,
       presetBaseUrl: matchingPreset?.baseUrl ?? null,
       temperature: matchingPreset?.temperature ?? 0.7,
-      maxTokens: matchingPreset?.maxTokens ?? 8192,
+      maxTokens: matchingPreset?.maxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       topP: matchingPreset?.topP ?? 1.0,
       systemPersona: matchingPreset?.systemPersona ?? null,
       presetId: matchingPreset?.id ?? null,

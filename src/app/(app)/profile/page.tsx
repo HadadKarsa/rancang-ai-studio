@@ -28,17 +28,17 @@ interface UserProfile {
   createdAt: string;
 }
 
-const PROVIDER_LABELS: Record<UserProfile['authProvider'], string> = {
-  google: 'Google',
-  email: 'Email',
-  local: 'Lokal',
-  github: 'GitHub',
-};
-
 export default function ProfilePage() {
   const router = useRouter();
   const { toast } = useToast();
   const { t } = useLocale();
+
+  const providerLabels: Record<UserProfile['authProvider'], string> = {
+    google: 'Google',
+    email: 'Email',
+    local: t('Lokal', 'Local'),
+    github: 'GitHub',
+  };
 
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,11 +67,11 @@ export default function ProfilePage() {
       setName(res.profile.name);
       setEmail(res.profile.email);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Gagal memuat profil akun');
+      setLoadError(err instanceof Error ? err.message : t('Gagal memuat profil akun', 'Failed to load account profile'));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
@@ -87,11 +87,11 @@ export default function ProfilePage() {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanName) {
-      setProfileError('Nama lengkap wajib diisi.');
+      setProfileError(t('Nama lengkap wajib diisi.', 'Full name is required.'));
       return;
     }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cleanEmail)) {
-      setProfileError('Masukkan alamat email yang valid.');
+      setProfileError(t('Masukkan alamat email yang valid.', 'Enter a valid email address.'));
       return;
     }
 
@@ -105,12 +105,12 @@ export default function ProfilePage() {
       setName(res.profile.name);
       setEmail(res.profile.email);
       router.refresh();
-      toast({ tone: 'success', title: 'Profil akun diperbarui' });
+      toast({ tone: 'success', title: t('Profil akun diperbarui', 'Account profile updated') });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_TAKEN') {
-        setProfileError('Email tersebut sudah digunakan oleh akun lain.');
+        setProfileError(t('Email tersebut sudah digunakan oleh akun lain.', 'That email is already used by another account.'));
       } else {
-        setProfileError(err instanceof ApiError ? err.message : 'Gagal menyimpan profil.');
+        setProfileError(err instanceof ApiError ? err.message : t('Gagal menyimpan profil.', 'Failed to save profile.'));
       }
     } finally {
       setSavingProfile(false);
@@ -123,15 +123,15 @@ export default function ProfilePage() {
     if (!profile) return;
 
     if (profile.hasPassword && currentPassword.length === 0) {
-      setPasswordError('Masukkan kata sandi saat ini terlebih dahulu.');
+      setPasswordError(t('Masukkan kata sandi saat ini terlebih dahulu.', 'Enter your current password first.'));
       return;
     }
     if (newPassword.length < 8) {
-      setPasswordError('Kata sandi baru minimal 8 karakter.');
+      setPasswordError(t('Kata sandi baru minimal 8 karakter.', 'New password must be at least 8 characters.'));
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError('Konfirmasi kata sandi tidak cocok.');
+      setPasswordError(t('Konfirmasi kata sandi tidak cocok.', 'Password confirmation does not match.'));
       return;
     }
 
@@ -154,11 +154,14 @@ export default function ProfilePage() {
         tone: 'success',
         title:
           res.mode === 'created'
-            ? 'Kata sandi berhasil diatur. Sekarang kamu bisa masuk dengan email dan kata sandi.'
-            : 'Kata sandi berhasil diperbarui.',
+            ? t(
+                'Kata sandi berhasil diatur. Sekarang kamu bisa masuk dengan email dan kata sandi.',
+                'Password set. You can now sign in with email and password.',
+              )
+            : t('Kata sandi berhasil diperbarui.', 'Password updated.'),
       });
     } catch (err) {
-      setPasswordError(err instanceof ApiError ? err.message : 'Gagal menyimpan kata sandi.');
+      setPasswordError(err instanceof ApiError ? err.message : t('Gagal menyimpan kata sandi.', 'Failed to save password.'));
     } finally {
       setSavingPassword(false);
     }
@@ -176,16 +179,16 @@ export default function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-7 sm:px-6 sm:py-9 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-t-2 border-accent pt-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            <h1 className="text-[clamp(1.5rem,2.4vw,2.05rem)] font-medium tracking-[-0.03em] text-ink">
               {t('Profil Akun', 'Account Profile')}
             </h1>
             {profile?.role === 'owner' && <Badge tone="live">Admin</Badge>}
             {profile && (
               <Badge tone="neutral">
-                {t('Masuk via', 'Signed in via')} {PROVIDER_LABELS[profile.authProvider]}
+                {t('Masuk via', 'Signed in via')} {providerLabels[profile.authProvider]}
               </Badge>
             )}
           </div>
@@ -199,7 +202,7 @@ export default function ProfilePage() {
 
         <Link
           href="/studio"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+          className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           {t('Kembali ke Studio', 'Back to Studio')}
@@ -216,7 +219,7 @@ export default function ProfilePage() {
             <span>{loadError}</span>
           </div>
           <Button size="sm" variant="secondary" onClick={() => void load()}>
-            Coba lagi
+            {t('Coba lagi', 'Try again')}
           </Button>
         </div>
       )}
@@ -227,7 +230,7 @@ export default function ProfilePage() {
           <form
             onSubmit={submitProfile}
             noValidate
-            className="rounded-xl border border-line bg-surface p-5 shadow-panel sm:p-6 space-y-5"
+            className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-5"
           >
             <div className="flex items-start gap-3">
               <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-accent-ink" aria-hidden="true" />
@@ -254,7 +257,7 @@ export default function ProfilePage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor="profile-name" className="block text-xs font-medium text-ink-2">
-                  Nama lengkap
+                  {t('Nama lengkap', 'Full name')}
                 </label>
                 <input
                   id="profile-name"
@@ -263,14 +266,14 @@ export default function ProfilePage() {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nama lengkapmu"
-                  className="min-h-11 w-full rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
+                  placeholder={t('Nama lengkapmu', 'Your full name')}
+                  className="min-h-11 w-full rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="profile-email" className="block text-xs font-medium text-ink-2">
-                  Alamat email
+                  {t('Alamat email', 'Email address')}
                 </label>
                 <input
                   id="profile-email"
@@ -279,8 +282,8 @@ export default function ProfilePage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@perusahaan.com"
-                  className="min-h-11 w-full rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
+                  placeholder={t('nama@perusahaan.com', 'name@company.com')}
+                  className="min-h-11 w-full rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
                 />
               </div>
             </div>
@@ -289,7 +292,7 @@ export default function ProfilePage() {
               <p className="font-mono text-[11px] text-ink-3">ID: {profile.id}</p>
               <Button type="submit" variant="primary" disabled={!profileDirty || savingProfile}>
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                {savingProfile ? 'Menyimpan...' : 'Simpan profil'}
+                {savingProfile ? t('Menyimpan...', 'Saving...') : t('Simpan profil', 'Save profile')}
               </Button>
             </div>
           </form>
@@ -298,7 +301,7 @@ export default function ProfilePage() {
           <form
             onSubmit={submitPassword}
             noValidate
-            className="rounded-xl border border-line bg-surface p-5 shadow-panel sm:p-6 space-y-5"
+            className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-5"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-3">
@@ -330,8 +333,14 @@ export default function ProfilePage() {
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ready-ink" aria-hidden="true" />
                 <p>
                   {profile.authProvider === 'google'
-                    ? 'Kamu masuk dengan Google tanpa kata sandi. Menyetel kata sandi di sini tetap menjaga akses Google kamu dan menambahkan opsi masuk lewat email.'
-                    : 'Akun lokal ini belum memiliki kata sandi. Menyetel kata sandi di sini menyiapkan akun untuk mode login penuh (AUTH_MODE=cloud).'}
+                    ? t(
+                        'Kamu masuk dengan Google tanpa kata sandi. Menyetel kata sandi di sini tetap menjaga akses Google kamu dan menambahkan opsi masuk lewat email.',
+                        'You signed in with Google without a password. Setting a password here keeps Google access intact and adds email sign-in.',
+                      )
+                    : t(
+                        'Akun lokal ini belum memiliki kata sandi. Menyetel kata sandi di sini menyiapkan akun untuk mode login penuh (AUTH_MODE=cloud).',
+                        'This local account has no password yet. Setting one prepares the account for full cloud login mode (AUTH_MODE=cloud).',
+                      )}
                 </p>
               </div>
             )}
@@ -349,7 +358,7 @@ export default function ProfilePage() {
               {profile.hasPassword && (
                 <div className="space-y-1.5">
                   <label htmlFor="current-password" className="block text-xs font-medium text-ink-2">
-                    Kata sandi saat ini
+                    {t('Kata sandi saat ini', 'Current password')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -358,13 +367,17 @@ export default function ProfilePage() {
                       autoComplete="current-password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Masukkan kata sandi saat ini"
-                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
+                      placeholder={t('Masukkan kata sandi saat ini', 'Enter current password')}
+                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
                     />
                     <Button
                       type="button"
                       variant="secondary"
-                      aria-label={showCurrent ? 'Sembunyikan kata sandi saat ini' : 'Tampilkan kata sandi saat ini'}
+                      aria-label={
+                        showCurrent
+                          ? t('Sembunyikan kata sandi saat ini', 'Hide current password')
+                          : t('Tampilkan kata sandi saat ini', 'Show current password')
+                      }
                       aria-pressed={showCurrent}
                       onClick={() => setShowCurrent((v) => !v)}
                     >
@@ -381,7 +394,7 @@ export default function ProfilePage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="new-password" className="block text-xs font-medium text-ink-2">
-                    Kata sandi baru
+                    {t('Kata sandi baru', 'New password')}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -390,13 +403,17 @@ export default function ProfilePage() {
                       autoComplete="new-password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimal 8 karakter"
-                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
+                      placeholder={t('Minimal 8 karakter', 'At least 8 characters')}
+                      className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
                     />
                     <Button
                       type="button"
                       variant="secondary"
-                      aria-label={showNew ? 'Sembunyikan kata sandi baru' : 'Tampilkan kata sandi baru'}
+                      aria-label={
+                        showNew
+                          ? t('Sembunyikan kata sandi baru', 'Hide new password')
+                          : t('Tampilkan kata sandi baru', 'Show new password')
+                      }
                       aria-pressed={showNew}
                       onClick={() => setShowNew((v) => !v)}
                     >
@@ -411,7 +428,7 @@ export default function ProfilePage() {
 
                 <div className="space-y-1.5">
                   <label htmlFor="confirm-password" className="block text-xs font-medium text-ink-2">
-                    Ulangi kata sandi baru
+                    {t('Ulangi kata sandi baru', 'Confirm new password')}
                   </label>
                   <input
                     id="confirm-password"
@@ -419,8 +436,8 @@ export default function ProfilePage() {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Ketik ulang kata sandi baru"
-                    className="min-h-11 w-full rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
+                    placeholder={t('Ketik ulang kata sandi baru', 'Re-enter new password')}
+                    className="min-h-11 w-full rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
                   />
                 </div>
               </div>
@@ -434,10 +451,10 @@ export default function ProfilePage() {
               >
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
                 {savingPassword
-                  ? 'Menyimpan...'
+                  ? t('Menyimpan...', 'Saving...')
                   : profile.hasPassword
-                    ? 'Perbarui kata sandi'
-                    : 'Atur kata sandi'}
+                    ? t('Perbarui kata sandi', 'Update password')
+                    : t('Atur kata sandi', 'Set password')}
               </Button>
             </div>
           </form>

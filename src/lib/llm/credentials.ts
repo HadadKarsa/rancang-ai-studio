@@ -4,6 +4,7 @@ import { ProviderNotConfiguredError, ValidationError } from '@/lib/errors';
 import type { ProviderId, ReasoningEffort } from '@/lib/db/enums';
 import type { RuntimeModelOverride } from './runtimeOverride';
 import { getManagedPublicConfig, resolveManagedProvider } from './managed';
+import { DEFAULT_MAX_OUTPUT_TOKENS } from './limits';
 
 /**
  * Credential resolution (T-302). Ephemeral (session-only) keys bypass the DB.
@@ -60,7 +61,7 @@ export async function resolveProvider(input: {
       baseUrl,
       presetBaseUrl: null,
       temperature: input.fallbackTemperature ?? 0.7,
-      maxTokens: input.fallbackMaxTokens ?? 8192,
+      maxTokens: input.fallbackMaxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
       topP: 1.0,
       systemPersona: null,
       presetId: null,
@@ -132,7 +133,7 @@ export async function resolveProvider(input: {
     baseUrl: null,
     presetBaseUrl: null,
     temperature: input.fallbackTemperature ?? 0.7,
-    maxTokens: input.fallbackMaxTokens ?? 8192,
+    maxTokens: input.fallbackMaxTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
     topP: 1.0,
     systemPersona: null,
     presetId: null,

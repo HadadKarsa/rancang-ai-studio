@@ -62,6 +62,7 @@ export async function startInterviewTurn(input: {
       projectName: project.name,
       projectDescription: project.description,
       projectPurpose: project.purpose,
+      databaseEngine: project.databaseEngine,
       baselineAssumptions: template?.baselineAssumptions ?? [],
       transcript: transcript.map((m) => ({ role: m.role, content: m.content })),
       questionIndex,
@@ -88,13 +89,26 @@ export async function startInterviewTurn(input: {
       await markRunFailed(run.id, OUTPUT_TRUNCATED, OUTPUT_TRUNCATED_MESSAGE);
       throw new ProviderError(OUTPUT_TRUNCATED_MESSAGE);
     }
-    const turn = parseInterviewTurn(result.text);
+    const parsedTurn = parseInterviewTurn(result.text);
     const latency = Date.now() - started;
+
+    // Asking the final question (questionIndex === maxQuestions) must keep the
+    // session active so the user can submit their answer. Only auto-complete on
+    // an assistant turn when the model wraps up without expecting a reply, or
+    // when questionIndex somehow exceeds maxQuestions.
+    const expectsReply =
+      parsedTurn.suggestions.length > 0 || parsedTurn.question.trim().endsWith('?');
+    const shouldCompleteNow =
+      questionIndex > maxQuestions || (parsedTurn.isComplete && !expectsReply);
+    const turn: InterviewTurn = {
+      ...parsedTurn,
+      isComplete: shouldCompleteNow,
+    };
 
     await appendMessage({ sessionId: session.id, role: 'assistant', content: turn.question, questionIndex, metadata: turn.suggestions.length > 0 ? { suggestions: turn.suggestions } : null });
     await updateSessionProgress(session.id, questionIndex, maxQuestions);
 
-    if (turn.isComplete || questionIndex >= maxQuestions) {
+    if (shouldCompleteNow) {
       await completeSession(session.id);
     }
 

@@ -2,6 +2,29 @@
 
 All notable changes to Rencang-Rancang Studio are documented in this file, starting from v0.2.4.
 
+## [v0.3.2] - 2026-12-01
+
+### Changed
+- **Landing Page Redesign (Taste Design 2.5.1 & Antislop):** Removed the duplicate hero document-generation simulation card and rebuilt `/` around a full-screen asymmetric hero with an interactive 6-document Spec Dependency Map (`data-diagram="spec-trace"`) and pausable flow animation, solid opaque header with a full mobile menu sheet, flat 2-column `SixDocumentsShowcase` on an alternate ground (`bg-sidebar`), a contrasting dark band (`bg-inverse`) with an interactive **Spec Decision Ledger** + **Chamfered Evidence Dossier** (`data-ui="spec-compare"`) and typographic `rencang` / `rancang` colophon, an open ruled FAQ split, and a unified close-plus-footer band. Added skip link, Open Graph / Twitter metadata, `page-type`/`site-kind` tags, and achieved `0 FAIL, 0 WARN` in `copy-lint`.
+- **Unified Flat-Editorial Inner App & Auth UI:** Aligned `/studio`, `/projects/[projectId]` (`ProjectWorkspace`, `DocumentPanel`, `InterviewPanel`), `/library`, `/profile`, `/models`, `AppShell`, `Rail`, `PublicDocsShell`, and `AuthShowcaseShell` to one consistent flat-editorial system (`rounded-xl` surfaces, `rounded-lg` controls, no `shadow-panel` sprawl, opaque headers without `backdrop-blur`, >= 44px mobile touch targets, accessible loading skeletons, localized sidebar `aria-label`s, and removal of violet accent swatches and decorative left stripes).
+
+### Fixed
+- **Auth Showcase CSS Variables & Light-Mode Border Contrast:** Fixed undefined CSS variables (`--line`, `--subtle`, `--line-strong`) in `AuthShowcaseShell.tsx` and raised light-mode `--border-strong` to `#8a8278` so interactive borders pass WCAG 1.4.11 (>= 3.60:1).
+
+### Added
+- **Isolated Preview Build Support:** Added optional `NEXT_DIST_DIR` support in `next.config.mjs` so preview builds run cleanly without touching active production `.next`.
+
+## [v0.3.1] - 2026-11-29
+
+### Added
+- **Optional Target Database Engine (`migrations/006_project_database_engine.sql`):** Added nullable `projects.database_engine` (`postgresql`, `mysql`, `sqlite`, `prisma`) selectable in `/studio` and workspace header to lock downstream Architecture, Database, API, Tasks, and Memory specifications.
+- **Upstream Consistency & Stale Downstream Tracking:** Added `upstreamContext.ts` and downstream stale detection when upstream specs are edited or regenerated, plus unit test coverage (`upstream-consistency.test.ts`).
+- **Batch Save to Library & Public Docs/Legal Routes:** Added `POST /api/v1/projects/[projectId]/library` ("Save all to Library") and moved `/docs`, `/privacy`, and `/terms` into public routes via `PublicDocsShell`.
+- **Production Host Deployment Pack (`deploy/`):** Added systemd service (`rencang-rancang.service`), Caddy/Nginx/Traefik configs, and WAL-safe SQLite online backup script (`backup-db.sh`).
+
+### Fixed
+- **Interview Truncation Guards:** Hardened interview generation limits and truncation handling (`interview-truncation.test.ts`).
+
 ## [v0.2.9] - 2026-11-27
 
 ### Changed

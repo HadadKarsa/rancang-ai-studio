@@ -36,8 +36,16 @@
   --ink-secondary: #57534e;
   --ink-muted: #6b655e;
 
-  --border-subtle: #e7e3da;
-  --border-strong: #d2ccc0;
+  --border-subtle: #ded9ce;
+  --border-strong: #8a8278;
+
+  --bg-inverse: #161d29;
+  --bg-inverse-surface: #20293a;
+  --ink-inverse: #eef2f8;
+  --ink-inverse-2: #c2cde0;
+  --ink-inverse-3: #99aac2;
+  --border-inverse: #36455e;
+  --accent-inverse: #f6a26d;
 
   --accent: #c2410c;
   --accent-hover: #9a3412;
@@ -75,6 +83,14 @@
   --border-subtle: #324056;
   --border-strong: #6c7f9c;
 
+  --bg-inverse: #0e141f;
+  --bg-inverse-surface: #172030;
+  --ink-inverse: #eef2f8;
+  --ink-inverse-2: #c2cde0;
+  --ink-inverse-3: #99aac2;
+  --border-inverse: #2c3950;
+  --accent-inverse: #f6a26d;
+
   --accent: #c2410c;
   --accent-hover: #ad390a;
   --accent-soft: rgba(194, 65, 12, 0.22);
@@ -111,6 +127,14 @@
   --color-line: var(--border-subtle);
   --color-line-strong: var(--border-strong);
 
+  --color-inverse: var(--bg-inverse);
+  --color-inverse-surface: var(--bg-inverse-surface);
+  --color-ink-inverse: var(--ink-inverse);
+  --color-ink-inverse-2: var(--ink-inverse-2);
+  --color-ink-inverse-3: var(--ink-inverse-3);
+  --color-line-inverse: var(--border-inverse);
+  --color-accent-inverse: var(--accent-inverse);
+
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-soft: var(--accent-soft);
@@ -141,6 +165,7 @@
     color: var(--ink-primary);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
   }
 
   html.dark {
@@ -153,6 +178,7 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.6;
+    overflow-x: clip;
   }
 
   a[href],
@@ -196,8 +222,146 @@
   animation: fresh-blink 1s ease-in-out infinite;
 }
 
+/* Skip link: stays off-screen until first Tab, never shifts header edges. */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 60;
+  transform: translateY(-160%);
+  background-color: var(--ink-primary);
+  color: var(--bg-canvas);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+/* Taste Design hero entrance: runs once on load, settled ~850ms. */
+@keyframes rr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rr-settle {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.rr-enter {
+  animation: rr-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rr-enter-1 {
+  animation: rr-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.rr-enter-2 {
+  animation: rr-rise 560ms cubic-bezier(0.22, 1, 0.36, 1) 140ms both;
+}
+
+.rr-enter-media {
+  animation: rr-settle 750ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+}
+
+/* Quiet interactive hover & press layer for fine pointers. */
+.rr-btn {
+  transition:
+    background-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    color 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.rr-card-link {
+  transition:
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rr-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .rr-btn:active:not(:disabled) {
+    transform: translateY(1px) scale(0.985);
+    transition-duration: 90ms;
+  }
+  .rr-card-link:hover {
+    transform: translateY(-2px);
+  }
+}
+
+@media (hover: none) {
+  .rr-btn:active:not(:disabled) {
+    transform: scale(0.985);
+    transition-duration: 90ms;
+  }
+}
+
+/* Hero dependency-trace pulse: 3.2s cycle, desktop only, pausable. */
+@keyframes rr-trace-pulse {
+  0% {
+    stroke-dashoffset: 120;
+    opacity: 0.2;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.2;
+  }
+}
+
+.rr-trace-pulse-path {
+  stroke-dasharray: 28 92;
+  stroke-dashoffset: 120;
+  animation: rr-trace-pulse 3.2s linear infinite;
+}
+
+[data-paused='true'] .rr-trace-pulse-path {
+  animation-play-state: paused;
+  opacity: 0.35;
+}
+
+@media (max-width: 639px) {
+  .rr-trace-pulse-path {
+    animation: none;
+    stroke-dasharray: none;
+    opacity: 0.4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wet-caret,
+  .rr-enter,
+  .rr-enter-1,
+  .rr-enter-2,
+  .rr-enter-media,
+  .rr-trace-pulse-path,
   *,
   *::before,
   *::after {
@@ -213,7 +377,9 @@
   color: var(--ink-primary);
   font-size: 15px;
   line-height: 1.7;
-  max-width: 74ch;
+  min-width: 0;
+  max-width: min(74ch, 100%);
+  overflow-wrap: break-word;
 }
 
 .prose-fresh h1 {
@@ -307,6 +473,7 @@
   padding: 0.15rem 0.38rem;
   border-radius: 5px;
   color: var(--ink-primary);
+  overflow-wrap: anywhere;
 }
 
 .prose-fresh pre {
@@ -317,7 +484,9 @@
   border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 0.9rem 1rem;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   margin: 1rem 0;
 }
 
@@ -326,15 +495,18 @@
   padding: 0;
   border-radius: 0;
   font-size: inherit;
+  overflow-wrap: normal;
 }
 
 .prose-fresh table {
   width: 100%;
+  max-width: 100%;
   border-collapse: collapse;
   font-size: 13.5px;
   margin: 1rem 0;
   display: block;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .prose-fresh th,
@@ -362,9 +534,38 @@
   color: var(--accent-ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
 }
 
 .prose-fresh strong {
   font-weight: 600;
   color: var(--ink-primary);
+}
+
+@media (max-width: 639px) {
+  .prose-fresh {
+    font-size: 14.5px;
+    line-height: 1.65;
+  }
+
+  .prose-fresh h1 {
+    font-size: 1.32rem;
+    margin-top: 1.35rem;
+  }
+
+  .prose-fresh h2 {
+    font-size: 1.12rem;
+    margin-top: 1.35rem;
+  }
+
+  .prose-fresh pre {
+    font-size: 12px;
+    padding: 0.75rem 0.85rem;
+  }
+
+  .prose-fresh th,
+  .prose-fresh td {
+    padding: 0.45rem 0.6rem;
+    font-size: 12.5px;
+  }
 }

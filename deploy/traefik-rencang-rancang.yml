@@ -1,0 +1,20 @@
+# Traefik dynamic file-provider config for Rencang-Rancang
+# Drop this into your Traefik dynamic config directory (and match certResolver name).
+
+http:
+  routers:
+    rencang-rancang:
+      rule: "Host(`rencang-rancang.hddkrsa.my.id`)"
+      entryPoints:
+        - websecure
+      service: rencang-rancang
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    rencang-rancang:
+      loadBalancer:
+        responseForwarding:
+          flushInterval: "-1"
+        servers:
+          - url: "http://127.0.0.1:3100"

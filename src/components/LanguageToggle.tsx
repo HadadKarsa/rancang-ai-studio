@@ -14,7 +14,7 @@ export function LanguageToggle({ className }: { className?: string }) {
       role="group"
       aria-label={locale === 'en' ? 'Interface language' : 'Bahasa antarmuka'}
       className={cn(
-        'inline-flex h-9 items-center rounded-lg border border-line bg-surface p-0.5 text-[11px] font-mono',
+        'inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface p-1 font-mono text-[13px]',
         className,
       )}
     >
@@ -23,7 +23,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === 'id'}
         onClick={() => setLocale('id')}
         className={cn(
-          'inline-flex h-full cursor-pointer items-center rounded-md px-2 font-medium transition-colors',
+          'inline-flex min-h-9 min-w-10 cursor-pointer items-center justify-center rounded-md px-2.5 text-[13px] font-medium transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
           locale === 'id' ? 'bg-accent-soft text-accent-ink' : 'text-ink-3 hover:text-ink',
         )}
@@ -35,7 +35,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === 'en'}
         onClick={() => setLocale('en')}
         className={cn(
-          'inline-flex h-full cursor-pointer items-center rounded-md px-2 font-medium transition-colors',
+          'inline-flex min-h-9 min-w-10 cursor-pointer items-center justify-center rounded-md px-2.5 text-[13px] font-medium transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
           locale === 'en' ? 'bg-accent-soft text-accent-ink' : 'text-ink-3 hover:text-ink',
         )}

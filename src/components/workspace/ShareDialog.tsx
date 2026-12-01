@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, ExternalLink, Link2, Lock, Trash2 } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
+import { useLocale } from '@/lib/i18n/LocaleProvider';
 import {
   Badge,
   Button,
@@ -14,7 +15,7 @@ import {
   useToast,
 } from '@/components/ui';
 import type { WorkspaceDoc } from './types';
-import { DOC_LABEL } from './types';
+import { getDocLabel } from './types';
 
 interface ShareLinkRow {
   id: string;
@@ -43,6 +44,7 @@ export function ShareDialog({
   onOpenChange,
 }: ShareDialogProps) {
   const { toast } = useToast();
+  const { locale, t } = useLocale();
   const [links, setLinks] = useState<ShareLinkRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -71,7 +73,7 @@ export function ShareDialog({
 
   async function createLink() {
     if (usePassword && password.trim().length < 4) {
-      setError('Kata sandi minimal 4 karakter.');
+      setError(t('Kata sandi minimal 4 karakter.', 'Password must be at least 4 characters.'));
       return;
     }
     setCreating(true);
@@ -96,13 +98,13 @@ export function ShareDialog({
         await navigator.clipboard.writeText(fullUrl);
         toast({
           tone: 'success',
-          title: 'Tautan bagikan dibuat dan disalin',
+          title: t('Tautan bagikan dibuat dan disalin', 'Share link created and copied'),
           description: res.url,
         });
       } catch {
         toast({
           tone: 'success',
-          title: 'Tautan bagikan dibuat',
+          title: t('Tautan bagikan dibuat', 'Share link created'),
           description: fullUrl,
         });
       }
@@ -110,7 +112,7 @@ export function ShareDialog({
       setUsePassword(false);
       await loadLinks();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Gagal membuat tautan bagikan.');
+      setError(e instanceof ApiError ? e.message : t('Gagal membuat tautan bagikan.', 'Failed to create share link.'));
     } finally {
       setCreating(false);
     }
@@ -120,9 +122,9 @@ export function ShareDialog({
     try {
       await api.delete(`/projects/${projectId}/share?id=${encodeURIComponent(id)}`);
       setLinks((prev) => prev.filter((l) => l.id !== id));
-      toast({ tone: 'info', title: 'Tautan bagikan dicabut' });
+      toast({ tone: 'info', title: t('Tautan bagikan dicabut', 'Share link revoked') });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Gagal mencabut tautan.');
+      setError(e instanceof ApiError ? e.message : t('Gagal mencabut tautan.', 'Failed to revoke link.'));
     }
   }
 
@@ -130,9 +132,9 @@ export function ShareDialog({
     const fullUrl = `${window.location.origin}/share/${slug}`;
     try {
       await navigator.clipboard.writeText(fullUrl);
-      toast({ tone: 'success', title: 'Tautan disalin ke papan klip' });
+      toast({ tone: 'success', title: t('Tautan disalin ke papan klip', 'Link copied to clipboard') });
     } catch {
-      toast({ tone: 'info', title: 'Salin tautan secara manual', description: fullUrl });
+      toast({ tone: 'info', title: t('Salin tautan secara manual', 'Copy link manually'), description: fullUrl });
     }
   }
 
@@ -140,15 +142,17 @@ export function ShareDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Bagikan {projectName}</DialogTitle>
+          <DialogTitle>{t(`Bagikan ${projectName}`, `Share ${projectName}`)}</DialogTitle>
           <DialogDescription>
-            Buat tautan baca saja yang dapat dibuka tanpa masuk akun. Tautan dapat dicabut kapan
-            saja.
+            {t(
+              'Buat tautan baca saja yang dapat dibuka tanpa masuk akun. Tautan dapat dicabut kapan saja.',
+              'Create a read-only link accessible without signing in. You can revoke any link anytime.',
+            )}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cakupan berbagi">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('Cakupan berbagi', 'Share scope')}>
             <button
               type="button"
               role="radio"
@@ -160,8 +164,8 @@ export function ShareDialog({
                   : 'border-line bg-canvas text-ink-2 hover:border-line-strong'
               }`}
             >
-              <span className="block font-medium text-ink">Seluruh proyek</span>
-              <span className="block text-xs text-ink-2 mt-0.5">Semua dokumen siap</span>
+              <span className="block font-medium text-ink">{t('Seluruh proyek', 'Entire project')}</span>
+              <span className="block text-xs text-ink-2 mt-0.5">{t('Semua dokumen siap', 'All ready documents')}</span>
             </button>
             <button
               type="button"
@@ -176,10 +180,12 @@ export function ShareDialog({
               }`}
             >
               <span className="block font-medium text-ink">
-                {activeDoc ? `Hanya ${DOC_LABEL[activeDoc.type]}` : 'Dokumen aktif'}
+                {activeDoc
+                  ? t(`Hanya ${getDocLabel(activeDoc.type, locale)}`, `${getDocLabel(activeDoc.type, locale)} only`)
+                  : t('Dokumen aktif', 'Active document')}
               </span>
               <span className="block text-xs text-ink-2 mt-0.5">
-                {activeDoc ? 'Satu dokumen saja' : 'Pilih dokumen dulu'}
+                {activeDoc ? t('Satu dokumen saja', 'Single document') : t('Pilih dokumen dulu', 'Select a document first')}
               </span>
             </button>
           </div>
@@ -193,15 +199,15 @@ export function ShareDialog({
                 className="h-4 w-4 rounded accent-[var(--accent)]"
               />
               <Lock className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-              <span>Lindungi dengan kata sandi</span>
+              <span>{t('Lindungi dengan kata sandi', 'Protect with a password')}</span>
             </label>
             {usePassword && (
               <input
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 4 karakter"
-                aria-label="Kata sandi tautan bagikan"
+                placeholder={t('Minimal 4 karakter', 'At least 4 characters')}
+                aria-label={t('Kata sandi tautan bagikan', 'Share link password')}
                 className="w-full min-h-10 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
               />
             )}
@@ -223,17 +229,19 @@ export function ShareDialog({
             disabled={creating}
           >
             <Link2 className="h-4 w-4" aria-hidden="true" />
-            {creating ? 'Membuat tautan...' : 'Buat dan salin tautan'}
+            {creating ? t('Membuat tautan...', 'Creating link...') : t('Buat dan salin tautan', 'Create and copy link')}
           </Button>
 
           <div className="border-t border-line pt-4 space-y-2.5">
             <p className="text-xs font-medium text-ink-2">
-              Tautan aktif ({links.length})
+              {t(`Tautan aktif (${links.length})`, `Active links (${links.length})`)}
             </p>
             {loading ? (
-              <p className="font-mono text-xs text-ink-3">Memuat daftar tautan...</p>
+              <p className="font-mono text-xs text-ink-3">{t('Memuat daftar tautan...', 'Loading links...')}</p>
             ) : links.length === 0 ? (
-              <p className="text-xs text-ink-3">Belum ada tautan aktif untuk proyek ini.</p>
+              <p className="text-xs text-ink-3">
+                {t('Belum ada tautan aktif untuk proyek ini.', 'No active share links for this project yet.')}
+              </p>
             ) : (
               <ul className="space-y-2 max-h-48 overflow-y-auto">
                 {links.map((link) => (
@@ -243,10 +251,10 @@ export function ShareDialog({
                   >
                     <div className="min-w-0 flex items-center gap-2">
                       <Badge tone="neutral">
-                        {link.scope === 'project' ? 'Proyek' : 'Dokumen'}
+                        {link.scope === 'project' ? t('Proyek', 'Project') : t('Dokumen', 'Document')}
                       </Badge>
                       {link.access === 'password' && (
-                        <Lock className="h-3 w-3 shrink-0 text-ink-3" aria-label="Dengan sandi" />
+                        <Lock className="h-3 w-3 shrink-0 text-ink-3" aria-label={t('Dengan sandi', 'Password protected')} />
                       )}
                       <span className="truncate font-mono text-ink-2">/share/{link.slug}</span>
                     </div>
@@ -254,7 +262,7 @@ export function ShareDialog({
                       <button
                         type="button"
                         onClick={() => void copyUrl(link.slug)}
-                        aria-label={`Salin tautan ${link.slug}`}
+                        aria-label={t(`Salin tautan ${link.slug}`, `Copy link ${link.slug}`)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -263,7 +271,7 @@ export function ShareDialog({
                         href={`/share/${link.slug}`}
                         target="_blank"
                         rel="noreferrer"
-                        aria-label={`Buka tautan ${link.slug}`}
+                        aria-label={t(`Buka tautan ${link.slug}`, `Open link ${link.slug}`)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-2 hover:bg-subtle hover:text-ink"
                       >
                         <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
@@ -271,7 +279,7 @@ export function ShareDialog({
                       <button
                         type="button"
                         onClick={() => void revoke(link.id)}
-                        aria-label={`Cabut tautan ${link.slug}`}
+                        aria-label={t(`Cabut tautan ${link.slug}`, `Revoke link ${link.slug}`)}
                         className="inline-flex h-8 w-8 items-center justify-center rounded-md text-danger-ink hover:bg-danger-soft"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />

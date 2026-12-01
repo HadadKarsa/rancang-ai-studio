@@ -13,7 +13,7 @@ const createSchema = z.object({
   /** Preset-level base URL override; wins over the credential's (03_DATABASE §3.7). */
   baseUrl: z.string().url().max(300).nullable().optional(),
   temperature: z.number().min(0).max(2).optional(),
-  maxTokens: z.number().int().min(256).max(32000).optional(),
+  maxTokens: z.number().int().min(256).max(65536).optional(),
   topP: z.number().min(0).max(1).optional(),
   systemPersona: z.string().max(4000).nullable().optional(),
   /** v0.2.2 Slice A — forwarded to the provider as its reasoning/thinking setting. */

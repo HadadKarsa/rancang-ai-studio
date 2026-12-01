@@ -1,0 +1,21 @@
+[Unit]
+Description=Rencang-Rancang Next.js Production Server
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nr-agy1
+Group=nr-agents
+WorkingDirectory=/srv/nouride/.nouride/workspace/shared/projects/rancang-ai
+Environment="NODE_ENV=production"
+Environment="PATH=/srv/nouride/.nouride/workspace/private/agy1/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/srv/nouride/.nouride/workspace/shared/projects/rancang-ai/node_modules/.bin/dotenv -e .env.local -- /srv/nouride/.nouride/workspace/shared/projects/rancang-ai/node_modules/.bin/next start -H 172.18.0.1 -p 3100
+Restart=always
+RestartSec=3
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

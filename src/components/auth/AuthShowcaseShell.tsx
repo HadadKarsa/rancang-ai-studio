@@ -40,25 +40,22 @@ export function AuthShowcaseShell({
         className="relative hidden flex-col justify-between overflow-hidden border-r border-line bg-sidebar p-10 lg:col-span-7 lg:flex xl:p-14"
         style={{
           backgroundImage:
-            'linear-gradient(to right, color-mix(in srgb, var(--line) 42%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--line) 42%, transparent) 1px, transparent 1px)',
+            'linear-gradient(to right, color-mix(in srgb, var(--border-subtle) 42%, transparent) 1px, transparent 1px), linear-gradient(to bottom, color-mix(in srgb, var(--border-subtle) 42%, transparent) 1px, transparent 1px)',
           backgroundSize: '36px 36px',
         }}
       >
         <div className="relative z-10 flex items-center justify-between gap-4">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 text-ink transition-colors hover:text-accent-ink"
+            className="inline-flex min-h-11 items-center gap-2.5 text-ink transition-colors hover:text-accent-ink"
           >
             <BrandMark size={30} />
-            <span className="flex flex-col leading-tight">
-              <span className="text-sm font-semibold tracking-tight text-ink">Rencang-Rancang</span>
-              <span className="font-mono text-[10.5px] text-ink-3">spec studio</span>
-            </span>
+            <span className="text-sm font-semibold tracking-tight text-ink">Rencang-Rancang</span>
           </Link>
 
           <Link
             href="/"
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-surface/85 px-3 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+            className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface/85 px-3 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t('Beranda', 'Home')}</span>
@@ -67,12 +64,12 @@ export function AuthShowcaseShell({
 
         <div className="relative z-10 my-auto max-w-xl py-8 space-y-7">
           <div className="space-y-3">
-            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent-ink">
+            <p className="text-[13px] font-medium text-accent-ink">
               {mode === 'login'
                 ? t('Meja spesifikasi teknis', 'Technical specification desk')
                 : t('Mulai tanpa formulir panjang', 'Start without lengthy forms')}
             </p>
-            <h2 className="text-2xl font-semibold leading-snug tracking-tight text-ink xl:text-[30px] xl:leading-[1.2]">
+            <h2 className="text-2xl font-medium leading-snug tracking-tight text-ink xl:text-[30px] xl:leading-[1.2]">
               {mode === 'login'
                 ? t(
                     'Lanjutkan dokumen spesifikasi dari titik terakhir.',
@@ -107,20 +104,17 @@ export function AuthShowcaseShell({
               >
                 <polygon
                   points="0,0 0,26 26,26"
-                  fill="var(--subtle)"
-                  stroke="var(--line-strong)"
+                  fill="var(--bg-subtle)"
+                  stroke="var(--border-strong)"
                   strokeWidth="1"
                 />
               </svg>
 
               <div className="mb-4 flex items-center justify-between gap-3 border-b border-line pb-3 pr-7">
-                <div className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-ready" aria-hidden="true" />
-                  <span className="font-mono text-xs font-medium text-ink">
-                    {t('bundel-spesifikasi/', 'spec-bundle/')}
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-ink-3">
+                <span className="font-mono text-xs font-medium text-ink">
+                  {t('bundel-spesifikasi/', 'spec-bundle/')}
+                </span>
+                <span className="font-mono text-[12px] text-ink-3">
                   {t('6 dokumen inti', '6 core docs')}
                 </span>
               </div>
@@ -155,30 +149,34 @@ export function AuthShowcaseShell({
       </aside>
 
       {/* Right 5 cols: Crisp Focused Auth Surface */}
-      <main className="flex min-h-screen flex-col justify-between bg-canvas px-5 py-6 sm:px-8 lg:col-span-5 lg:px-10 xl:px-14">
-        <header className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 lg:hidden">
+      <main id="main-content" className="flex min-h-dvh flex-col justify-between bg-canvas px-4 py-5 sm:px-8 sm:py-6 lg:col-span-5 lg:px-10 xl:px-14">
+        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+          <div className="flex items-center justify-between gap-2 lg:hidden">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-ink"
+              className="inline-flex min-w-0 items-center gap-2 text-ink"
               aria-label="Rencang-Rancang"
             >
               <BrandMark size={26} />
-              <span className="text-sm font-semibold tracking-tight">Rencang-Rancang</span>
+              <span className="truncate text-sm font-semibold tracking-tight">Rencang-Rancang</span>
             </Link>
+            <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+              <LanguageToggle />
+              <PublicThemeToggle />
+            </div>
           </div>
 
           <nav
             aria-label={t('Pilih mode autentikasi', 'Select authentication mode')}
-            className="inline-flex items-center rounded-lg border border-line bg-sidebar/80 p-0.5 text-xs"
+            className="grid w-full grid-cols-2 items-center rounded-lg border border-line-strong bg-sidebar/80 p-0.5 text-xs sm:inline-flex sm:w-auto"
           >
             <Link
               href="/login"
               aria-current={mode === 'login' ? 'page' : undefined}
               className={
                 mode === 'login'
-                  ? 'inline-flex min-h-8 items-center rounded-md bg-surface px-3 font-medium text-ink shadow-xs'
-                  : 'inline-flex min-h-8 items-center rounded-md px-3 text-ink-2 transition-colors hover:text-ink'
+                  ? 'inline-flex min-h-11 items-center justify-center rounded-md bg-surface px-3 font-medium text-ink sm:min-h-9'
+                  : 'inline-flex min-h-11 items-center justify-center rounded-md px-3 text-ink-2 transition-colors hover:text-ink sm:min-h-9'
               }
             >
               {t('Masuk', 'Sign in')}
@@ -188,15 +186,15 @@ export function AuthShowcaseShell({
               aria-current={mode === 'register' ? 'page' : undefined}
               className={
                 mode === 'register'
-                  ? 'inline-flex min-h-8 items-center rounded-md bg-surface px-3 font-medium text-ink shadow-xs'
-                  : 'inline-flex min-h-8 items-center rounded-md px-3 text-ink-2 transition-colors hover:text-ink'
+                  ? 'inline-flex min-h-11 items-center justify-center rounded-md bg-surface px-3 font-medium text-ink sm:min-h-9'
+                  : 'inline-flex min-h-11 items-center justify-center rounded-md px-3 text-ink-2 transition-colors hover:text-ink sm:min-h-9'
               }
             >
               {t('Daftar', 'Sign up')}
             </Link>
           </nav>
 
-          <div className="flex items-center gap-1.5">
+          <div className="hidden sm:flex items-center gap-1.5">
             <LanguageToggle />
             <PublicThemeToggle />
           </div>
@@ -204,13 +202,8 @@ export function AuthShowcaseShell({
 
         <div className="mx-auto my-auto w-full max-w-[400px] py-8">
           <div className="mb-7 space-y-2">
-            <div className="flex items-center gap-2.5">
-              <span className="h-[2px] w-7 bg-accent" aria-hidden="true" />
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-3">
-                {eyebrow}
-              </span>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">
+            <p className="text-[13px] font-medium text-accent-ink">{eyebrow}</p>
+            <h1 className="text-2xl font-medium tracking-tight text-ink sm:text-[26px]">
               {title}
             </h1>
             <p className="text-sm leading-relaxed text-ink-2">{subtitle}</p>

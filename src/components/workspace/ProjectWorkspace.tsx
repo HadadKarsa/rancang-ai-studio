@@ -13,6 +13,8 @@ import {
   AlertCircle,
   ArrowLeft,
   Copy,
+  BookMarked,
+  Database,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
 import {
@@ -35,43 +37,24 @@ import { InterviewPanel } from './InterviewPanel';
 import { DocumentPanel } from './DocumentPanel';
 import { ShareDialog } from './ShareDialog';
 import type {
+  DatabaseEngine,
   DocumentType,
   ProjectPurpose,
   WorkspaceDoc,
   WorkspaceMode,
   WorkspaceProject,
 } from './types';
-import { PROJECT_PURPOSE_LABEL } from './types';
-import { CORE_DOC_ORDER, isValidDocType } from './types';
+import { CORE_DOC_ORDER, DATABASE_ENGINE_LABEL, getPurposeLabel, isValidDocType } from './types';
 
 interface ProjectResp {
   project: WorkspaceProject;
   documents: WorkspaceDoc[];
 }
 
-const PROJECT_STATUS_LABEL: Record<string, string> = {
-  draft: 'Draft',
-  interviewing: 'Wawancara',
-  generating: 'Menulis',
-  ready: 'Siap',
-  archived: 'Arsip',
-};
-
 function normalizeMode(val: string | null): WorkspaceMode | null {
   if (val === 'interview') return 'interview';
   if (val === 'documents' || val === 'write') return 'documents';
   return null;
-}
-
-function StepNumber({ n }: { n: number }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full border border-line-strong bg-canvas font-mono text-[10px] leading-none text-ink-3 transition-colors group-data-[state=active]:border-accent group-data-[state=active]:bg-accent group-data-[state=active]:text-white"
-    >
-      {n}
-    </span>
-  );
 }
 
 export function ProjectWorkspace() {
@@ -80,10 +63,20 @@ export function ProjectWorkspace() {
   const projectId = params.projectId;
   const { setProjectBreadcrumb } = useAppShell();
   const { toast } = useToast();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+
+  const projectStatusLabel: Record<string, string> = {
+    draft: 'Draft',
+    interviewing: t('Wawancara', 'Interview'),
+    generating: t('Menulis', 'Writing'),
+    ready: t('Siap', 'Ready'),
+    archived: t('Arsip', 'Archived'),
+  };
 
   const [project, setProject] = useState<WorkspaceProject | null>(null);
   const [savingPurpose, setSavingPurpose] = useState(false);
+  const [savingDatabase, setSavingDatabase] = useState(false);
+  const [savingAllLib, setSavingAllLib] = useState(false);
   const [docs, setDocs] = useState<WorkspaceDoc[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +204,14 @@ export function ProjectWorkspace() {
   }, [selectedDoc, syncUrl]);
 
   const readyCount = useMemo(() => docs.filter((d) => d.status === 'ready').length, [docs]);
+  const staleCount = useMemo(
+    () => docs.filter((d) => CORE_DOC_ORDER.includes(d.type) && d.status === 'stale').length,
+    [docs],
+  );
+  const savableCount = useMemo(
+    () => docs.filter((d) => CORE_DOC_ORDER.includes(d.type) && Boolean(d.currentVersionId)).length,
+    [docs],
+  );
   const coreReadyCount = useMemo(
     () => docs.filter((d) => CORE_DOC_ORDER.includes(d.type) && d.status === 'ready').length,
     [docs],
@@ -222,16 +223,26 @@ export function ProjectWorkspace() {
   );
 
   // Same rule the export route enforces: 409 while any core document is
-  // missing, so the button and the copy action stay off until all six are ready.
-  const exportGateTitle = canExport ? undefined : 'Butuh 6 dokumen inti';
+  // missing, plus gate while stale downstream docs need resyncing.
+  const exportGateTitle = canExport
+    ? undefined
+    : staleCount > 0
+      ? t(
+          `${staleCount} dokumen perlu diselaraskan terlebih dahulu`,
+          `${staleCount} document(s) need sync before exporting`,
+        )
+      : t('Butuh 6 dokumen inti', 'Requires all 6 core documents');
 
   async function copyForAgent() {
     if (copyingMd) return;
     if (!canExport) {
       toast({
         tone: 'error',
-        title: 'Dokumen inti belum lengkap',
-        description: `${coreReadyCount} dari ${CORE_DOC_ORDER.length} dokumen inti siap.`,
+        title: t('Dokumen inti belum lengkap', 'Core documents incomplete'),
+        description: t(
+          `${coreReadyCount} dari ${CORE_DOC_ORDER.length} dokumen inti siap.`,
+          `${coreReadyCount} of ${CORE_DOC_ORDER.length} core documents ready.`,
+        ),
       });
       return;
     }
@@ -241,7 +252,7 @@ export function ProjectWorkspace() {
         credentials: 'same-origin',
       });
       if (!res.ok) {
-        let message = `Ekspor gagal (${res.status}).`;
+        let message = t(`Ekspor gagal (${res.status}).`, `Export failed (${res.status}).`);
         try {
           const body = await res.json();
           message = body?.error?.message ?? message;
@@ -252,19 +263,28 @@ export function ProjectWorkspace() {
       }
       const markdown = await res.text();
       if (!navigator.clipboard?.writeText) {
-        throw new Error('Papan klip tidak tersedia di browser ini. Buka lewat HTTPS atau localhost.');
+        throw new Error(
+          t(
+            'Papan klip tidak tersedia di browser ini. Buka lewat HTTPS atau localhost.',
+            'Clipboard is unavailable in this browser. Open via HTTPS or localhost.',
+          ),
+        );
       }
       await navigator.clipboard.writeText(markdown);
       toast({
         tone: 'success',
-        title: 'Markdown disalin',
-        description: `${Math.max(1, Math.round(markdown.length / 1024))} KB siap ditempel ke AI agent.`,
+        title: t('Markdown disalin', 'Markdown copied'),
+        description: t(
+          `${Math.max(1, Math.round(markdown.length / 1024))} KB siap ditempel ke AI agent.`,
+          `${Math.max(1, Math.round(markdown.length / 1024))} KB ready to paste into your AI agent.`,
+        ),
       });
     } catch (e) {
       toast({
         tone: 'error',
-        title: 'Gagal menyalin markdown',
-        description: e instanceof Error ? e.message : 'Tidak bisa menyalin ke papan klip.',
+        title: t('Gagal menyalin markdown', 'Failed to copy markdown'),
+        description:
+          e instanceof Error ? e.message : t('Tidak bisa menyalin ke papan klip.', 'Could not copy to clipboard.'),
       });
     } finally {
       setCopyingMd(false);
@@ -283,19 +303,80 @@ export function ProjectWorkspace() {
       setProject(res.project);
       toast({
         tone: 'success',
-        title: 'Tujuan diperbarui',
-        description:
+        title: t('Tujuan diperbarui', 'Purpose updated'),
+        description: t(
           'Berlaku untuk wawancara dan penulisan berikutnya. Dokumen yang sudah ada tidak berubah.',
+          'Applies to upcoming interviews and generations. Existing documents stay unchanged.',
+        ),
       });
     } catch (e) {
       setProject({ ...project, purpose: previous });
       toast({
         tone: 'error',
-        title: 'Gagal menyimpan tujuan',
-        description: e instanceof ApiError ? e.message : 'Coba lagi sebentar lagi.',
+        title: t('Gagal menyimpan tujuan', 'Failed to save purpose'),
+        description: e instanceof ApiError ? e.message : t('Coba lagi sebentar lagi.', 'Please try again shortly.'),
       });
     } finally {
       setSavingPurpose(false);
+    }
+  }
+
+  async function changeDatabaseEngine(next: DatabaseEngine | null) {
+    if (!project || savingDatabase) return;
+    const previous = project.databaseEngine ?? null;
+    if (previous === next) return;
+
+    setSavingDatabase(true);
+    setProject({ ...project, databaseEngine: next });
+    try {
+      const res = await api.patch<ProjectResp>(`/projects/${projectId}`, { databaseEngine: next });
+      setProject(res.project);
+      toast({
+        tone: 'success',
+        title: t('Target database diperbarui', 'Target database updated'),
+        description: next
+          ? t(
+              `Berlaku untuk penulisan berikutnya (${DATABASE_ENGINE_LABEL[next]}).`,
+              `Applies to upcoming generations (${DATABASE_ENGINE_LABEL[next]}).`,
+            )
+          : t('Diatur ke otomatis.', 'Reset to auto.'),
+      });
+    } catch (e) {
+      setProject({ ...project, databaseEngine: previous });
+      toast({
+        tone: 'error',
+        title: t('Gagal menyimpan pilihan database', 'Failed to save database choice'),
+        description: e instanceof ApiError ? e.message : t('Coba lagi sebentar lagi.', 'Please try again shortly.'),
+      });
+    } finally {
+      setSavingDatabase(false);
+    }
+  }
+
+  async function saveAllToLibrary() {
+    if (savingAllLib || savableCount === 0) return;
+    setSavingAllLib(true);
+    try {
+      const res = await api.post<{ savedCount: number }>(`/projects/${projectId}/library`, {});
+      toast({
+        tone: 'success',
+        title: t(
+          `${res.savedCount} dokumen disimpan ke Library`,
+          `${res.savedCount} documents saved to Library`,
+        ),
+        description: t(
+          'Semua dokumen proyek tersimpan rapi di halaman Library.',
+          'All generated project documents are now archived in Library.',
+        ),
+      });
+    } catch (e) {
+      toast({
+        tone: 'error',
+        title: t('Gagal menyimpan semua dokumen ke Library', 'Failed to save all documents to Library'),
+        description: e instanceof ApiError ? e.message : undefined,
+      });
+    } finally {
+      setSavingAllLib(false);
     }
   }
 
@@ -303,15 +384,18 @@ export function ProjectWorkspace() {
     if (!canExport) {
       toast({
         tone: 'error',
-        title: 'Dokumen inti belum lengkap',
-        description: `${coreReadyCount} dari 6 dokumen inti siap. Selesaikan penulisan sebelum mengekspor.`,
+        title: t('Dokumen inti belum lengkap', 'Core documents incomplete'),
+        description: t(
+          `${coreReadyCount} dari 6 dokumen inti siap. Selesaikan penulisan sebelum mengekspor.`,
+          `${coreReadyCount} of 6 core documents ready. Finish generation before exporting.`,
+        ),
       });
       return;
     }
     window.location.href = `/api/v1/projects/${projectId}/export?format=${format}`;
     toast({
       tone: 'success',
-      title: `Mengunduh paket ${format.toUpperCase()}`,
+      title: t(`Mengunduh paket ${format.toUpperCase()}`, `Downloading ${format.toUpperCase()} bundle`),
     });
   }
 
@@ -332,34 +416,29 @@ export function ProjectWorkspace() {
           className="flex items-start gap-2.5 rounded-xl border border-danger/35 bg-danger-soft px-4 py-3 text-sm text-danger-ink"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>{error ?? 'Proyek tidak ditemukan.'}</span>
+          <span>{error ?? t('Proyek tidak ditemukan.', 'Project not found.')}</span>
         </div>
         <Link
           href="/studio"
           className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-4 text-sm font-medium text-ink hover:bg-subtle"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Kembali ke Studio
+          {t('Kembali ke Studio', 'Back to Studio')}
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-6 sm:px-8 space-y-6">
-      {/* Persistent project header */}
-      <header className="rounded-xl border border-line bg-surface p-4 shadow-panel sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: project.accentColor }}
-              />
-              <h1 className="truncate text-xl font-semibold tracking-tight text-ink sm:text-2xl">
-                {project.name}
-              </h1>
+    <div className="mx-auto max-w-7xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8 space-y-4 sm:space-y-6">
+      <header className="space-y-4 border-b border-line">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+          <div className="min-w-0 flex-1 space-y-2">
+            <h1 className="min-w-0 break-words text-[clamp(1.45rem,2.8vw,2.4rem)] font-medium leading-tight tracking-[-0.035em]">
+              {project.name}
+            </h1>
+
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               <Badge
                 tone={
                   project.status === 'ready'
@@ -370,13 +449,16 @@ export function ProjectWorkspace() {
                 }
                 dot
               >
-                {PROJECT_STATUS_LABEL[project.status] ?? project.status}
+                {projectStatusLabel[project.status] ?? project.status}
               </Badge>
               <span
-                title={`${readyCount} dari ${docs.length || 6} dokumen selesai`}
+                title={t(
+                  `${readyCount} dari ${docs.length || 6} dokumen selesai`,
+                  `${readyCount} of ${docs.length || 6} documents ready`,
+                )}
                 className="inline-flex items-center rounded-md border border-line bg-sidebar px-2 py-0.5 font-mono text-xs font-medium text-ink-2"
               >
-                {readyCount}/{docs.length || 6} dok
+                {readyCount}/{docs.length || 6} {t('dok', 'docs')}
               </span>
 
               <DropdownMenu>
@@ -385,24 +467,29 @@ export function ProjectWorkspace() {
                     size="sm"
                     variant="ghost"
                     disabled={savingPurpose}
-                    className="min-h-9"
-                    title="Tujuan dokumen menentukan penekanan wawancara dan penulisan"
+                    className="min-h-11 sm:min-h-9"
+                    title={t(
+                      'Tujuan dokumen menentukan penekanan wawancara dan penulisan',
+                      'Document purpose guides interview focus and specification emphasis',
+                    )}
                   >
                     <span className="text-ink-2">
-                      {project.purpose ? PROJECT_PURPOSE_LABEL[project.purpose] : 'Pilih tujuan'}
+                      {project.purpose
+                        ? getPurposeLabel(project.purpose, locale)
+                        : t('Pilih tujuan', 'Select purpose')}
                     </span>
                     <ChevronDown className="h-3 w-3 text-ink-3" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
-                  <DropdownMenuLabel>Tujuan dokumen</DropdownMenuLabel>
-                  {(Object.keys(PROJECT_PURPOSE_LABEL) as ProjectPurpose[]).map((value) => (
+                  <DropdownMenuLabel>{t('Tujuan dokumen', 'Document purpose')}</DropdownMenuLabel>
+                  {(['documentation', 'team', 'ai_agent'] as ProjectPurpose[]).map((value) => (
                     <DropdownMenuItem
                       key={value}
                       onSelect={() => void changePurpose(value)}
                       disabled={project.purpose === value}
                     >
-                      <span>{PROJECT_PURPOSE_LABEL[value]}</span>
+                      <span>{getPurposeLabel(value, locale)}</span>
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />
@@ -410,7 +497,49 @@ export function ProjectWorkspace() {
                     onSelect={() => void changePurpose(null)}
                     disabled={project.purpose === null}
                   >
-                    <span>Belum ditentukan</span>
+                    <span>{t('Belum ditentukan', 'Not specified')}</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={savingDatabase}
+                    className="min-h-11 sm:min-h-9"
+                    title={t(
+                      'Target database untuk spesifikasi Arsitektur, Database, API, Tugas, dan Memori',
+                      'Target database engine for Architecture, Database, API, Tasks, and Memory specs',
+                    )}
+                  >
+                    <Database className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
+                    <span className="text-ink-2">
+                      {project.databaseEngine
+                        ? DATABASE_ENGINE_LABEL[project.databaseEngine]
+                        : t('DB: Otomatis', 'DB: Auto')}
+                    </span>
+                    <ChevronDown className="h-3 w-3 text-ink-3" aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuLabel>{t('Target database', 'Target database')}</DropdownMenuLabel>
+                  {(['postgresql', 'mysql', 'sqlite', 'prisma'] as DatabaseEngine[]).map((engine) => (
+                    <DropdownMenuItem
+                      key={engine}
+                      onSelect={() => void changeDatabaseEngine(engine)}
+                      disabled={project.databaseEngine === engine}
+                    >
+                      <span>{DATABASE_ENGINE_LABEL[engine]}</span>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onSelect={() => void changeDatabaseEngine(null)}
+                    disabled={!project.databaseEngine}
+                  >
+                    <span>{t('Otomatis (pilihan AI)', 'Auto (AI choice)')}</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -422,59 +551,83 @@ export function ProjectWorkspace() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="min-h-11 sm:min-h-9"
+              disabled={savingAllLib || savableCount === 0}
+              onClick={() => void saveAllToLibrary()}
+              title={
+                savableCount === 0
+                  ? t('Belum ada dokumen untuk disimpan', 'No generated documents to save yet')
+                  : t(
+                      `Simpan semua ${savableCount} dokumen sekaligus ke Library`,
+                      `Save all ${savableCount} documents to Library at once`,
+                    )
+              }
+            >
+              <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">
+                {savingAllLib
+                  ? t('Menyimpan...', 'Saving...')
+                  : t('Simpan semua ke Library', 'Save all to Library')}
+              </span>
+              <span className="sm:hidden">
+                {savingAllLib ? t('Menyimpan...', 'Saving...') : t('Simpan Library', 'Save Library')}
+              </span>
+            </Button>
+
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   size="sm"
                   variant="secondary"
+                  className="min-h-11 sm:min-h-9"
                   disabled={!canExport}
                   title={exportGateTitle}
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Ekspor</span>
+                  <span>{t('Ekspor', 'Export')}</span>
                   <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onSelect={() => triggerExport('zip')}>
                   <FileArchive className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                  <span>Unduh paket ZIP</span>
+                  <span>{t('Unduh paket ZIP', 'Download ZIP bundle')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => triggerExport('md')}>
                   <FileText className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                  <span>Unduh gabungan Markdown</span>
+                  <span>{t('Unduh gabungan Markdown', 'Download combined Markdown')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => triggerExport('json')}>
                   <FileCode2 className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                  <span>Unduh bundel JSON</span>
+                  <span>{t('Unduh bundel JSON', 'Download JSON bundle')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void copyForAgent()} disabled={copyingMd}>
                   <Copy className="h-4 w-4 text-ink-3" aria-hidden="true" />
-                  <span>{copyingMd ? 'Menyalin...' : 'Salin untuk AI Agent'}</span>
+                  <span>{copyingMd ? t('Menyalin...', 'Copying...') : t('Salin untuk AI Agent', 'Copy for AI Agent')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button size="sm" variant="secondary" onClick={() => setShareOpen(true)}>
+            <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-9" onClick={() => setShareOpen(true)}>
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Bagikan</span>
+              <span>{t('Bagikan', 'Share')}</span>
             </Button>
           </div>
         </div>
 
-        {/* Two-step workspace: Interview (optional) -> Unified Documents (generate, stream, read, edit) */}
         <Tabs value={mode} onValueChange={handleModeChange}>
-          <TabsList className="w-full sm:w-auto">
-            <TabsTrigger value="interview" className="group">
-              <StepNumber n={1} />
+          <TabsList className="grid w-full grid-cols-2 gap-1 rounded-b-none border-0 bg-transparent p-0 sm:flex sm:w-fit">
+            <TabsTrigger value="interview" className="min-h-11 justify-center rounded-none border-b-2 border-transparent px-4 data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none">
               <span>{t('Wawancara', 'Interview')}</span>
             </TabsTrigger>
-            <TabsTrigger value="documents" className="group">
-              <StepNumber n={2} />
+            <TabsTrigger value="documents" className="min-h-11 justify-center rounded-none border-b-2 border-transparent px-4 data-[state=active]:border-accent data-[state=active]:bg-transparent data-[state=active]:shadow-none">
               <span>{t('Dokumen', 'Documents')}</span>
-              <span className="ml-0.5 hidden font-mono text-[11px] text-ink-3 sm:inline">
+              <span className="ml-0.5 font-mono text-[11px] text-ink-3">
                 {readyCount}/{docs.length || 6}
               </span>
             </TabsTrigger>

@@ -1,22 +1,50 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Providers } from '@/components/Providers';
 import './fresh.css';
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#faf9f6' },
+    { media: '(prefers-color-scheme: dark)', color: '#161d29' },
+  ],
+};
+
 export const metadata: Metadata = {
-  title: 'Rencang-Rancang: Teman Merancang Spesifikasi Sistem',
+  title: 'Rencang-Rancang: Studio Spesifikasi Teknis dari Satu Ide',
   description:
-    'Teman merancang spesifikasi sistem dan aplikasi. Ubah satu ide singkat menjadi enam dokumen teknis yang saling nyambung.',
+    'Ubah satu ide aplikasi menjadi enam dokumen spesifikasi teknis yang saling terhubung untuk tim maupun agen AI.',
+  openGraph: {
+    title: 'Rencang-Rancang: Studio Spesifikasi Teknis dari Satu Ide',
+    description:
+      'Ubah satu ide aplikasi menjadi enam dokumen spesifikasi teknis yang saling terhubung untuk tim maupun agen AI.',
+    type: 'website',
+    siteName: 'Rencang-Rancang',
+    locale: 'id_ID',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Rencang-Rancang: Studio Spesifikasi Teknis dari Satu Ide',
+    description:
+      'Ubah satu ide aplikasi menjadi enam dokumen spesifikasi teknis yang saling terhubung untuk tim maupun agen AI.',
+  },
+  other: {
+    'page-type': 'software',
+    'site-kind': 'software',
+  },
 };
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('rancang.theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" suppressHydrationWarning>
+    <html lang="id" data-type="software" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
+        <a href="#main-content" className="skip-link">
+          Lompat ke konten utama
+        </a>
         <Providers>{children}</Providers>
       </body>
     </html>

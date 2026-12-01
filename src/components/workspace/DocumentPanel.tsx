@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Circle,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Lock,
   Unlock,
@@ -56,7 +57,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { cn } from '@/lib/cn';
 import type { DocumentType, WorkspaceDoc, WorkspaceProject } from './types';
-import { DOC_LABEL, CORE_DOC_ORDER, DOC_SUBTITLE, formatTimeAgo } from './types';
+import { CORE_DOC_ORDER, formatTimeAgo, getDocLabel, getDocSubtitle } from './types';
 
 interface DocVersion {
   id: string;
@@ -72,10 +73,18 @@ interface DocVersion {
   contentMd?: string;
 }
 
+interface DocLastError {
+  code: string | null;
+  message: string | null;
+  modelId?: string | null;
+  createdAt?: string | null;
+}
+
 interface DocResp {
   document: WorkspaceDoc;
   content: string | null;
   versions: DocVersion[];
+  lastError?: DocLastError | null;
 }
 
 interface BatchDocLive {
@@ -112,23 +121,12 @@ interface DocumentPanelProps {
   onBackToInterview?: () => void;
 }
 
-const SOURCE_LABEL: Record<string, string> = {
-  initial: 'Awal',
-  regenerate: 'Revisi AI',
-  manual_edit: 'Suntingan',
-  restore: 'Dipulihkan',
-};
-
-const QUICK_REVISION_PROMPTS = [
-  'Tambahkan diagram Mermaid yang memperjelas alur utama',
-  'Pertajam edge case, validasi input, dan skenario galat',
-  'Ringkas bagian yang berulang agar lebih padat dan siap pakai',
-  'Tambahkan aturan keamanan, hak akses, dan audit log',
-];
-
 function StatusIcon({ status }: { status: WorkspaceDoc['status'] }) {
   if (status === 'ready') {
     return <CheckCircle2 className="h-4 w-4 shrink-0 text-ready-ink" aria-hidden="true" />;
+  }
+  if (status === 'stale') {
+    return <AlertTriangle className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />;
   }
   if (status === 'generating') {
     return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent-ink" aria-hidden="true" />;
@@ -185,13 +183,40 @@ export function DocumentPanel({
   onBackToInterview,
 }: DocumentPanelProps) {
   const { toast } = useToast();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+  const docLabel = (type: DocumentType) => getDocLabel(type, locale);
+  const docSubtitle = (type: DocumentType) => getDocSubtitle(type, locale);
+  const sourceLabel: Record<string, string> = {
+    initial: t('Awal', 'Initial'),
+    regenerate: t('Revisi AI', 'AI revision'),
+    manual_edit: t('Suntingan', 'Manual edit'),
+    restore: t('Dipulihkan', 'Restored'),
+  };
+  const quickRevisionPrompts = [
+    t(
+      'Tambahkan diagram Mermaid yang memperjelas alur utama',
+      'Add a Mermaid diagram clarifying the core flow',
+    ),
+    t(
+      'Pertajam edge case, validasi input, dan skenario galat',
+      'Sharpen edge cases, input validation, and error scenarios',
+    ),
+    t(
+      'Ringkas bagian yang berulang agar lebih padat dan siap pakai',
+      'Tighten repetitive sections so it stays concise and actionable',
+    ),
+    t(
+      'Tambahkan aturan keamanan, hak akses, dan audit log',
+      'Add security rules, access controls, and audit logging',
+    ),
+  ];
   const [activeDoc, setActiveDoc] = useState<WorkspaceDoc | null>(null);
   const [content, setContent] = useState<string>('');
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [viewingVersion, setViewingVersion] = useState<DocVersion | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<DocLastError | null>(null);
 
   // Unified batch generation state (lives inside Document Studio)
   const [batchRunning, setBatchRunning] = useState(false);
@@ -254,6 +279,7 @@ export function DocumentPanel({
           setActiveDoc(cached.document);
           setContent(cached.content ?? '');
           setVersions(cached.versions ?? []);
+          setLastError(cached.lastError ?? null);
           setViewingVersion(null);
           setEditing(false);
           setLoading(false);
@@ -263,6 +289,7 @@ export function DocumentPanel({
       // Show in-memory completed batch text immediately while fetching DB versions/metadata.
       if (liveState?.status === 'ready' && liveState.text.trim()) {
         setContent(liveState.text);
+        setLastError(null);
         setViewingVersion(null);
         setEditing(false);
         setLoading(false);
@@ -279,6 +306,7 @@ export function DocumentPanel({
           setActiveDoc(r.document);
           setContent(r.content ?? '');
           setVersions(r.versions ?? []);
+          setLastError(r.lastError ?? null);
           setViewingVersion(null);
           setEditing(false);
         }
@@ -782,11 +810,13 @@ export function DocumentPanel({
       onDocumentsChanged();
       toast({
         tone: 'success',
-        title: `${DOC_LABEL[selectedType]} berhasil ditulis ulang`,
-        description: instructions?.trim() ? 'Versi baru disimpan dengan instruksi revisi.' : undefined,
+        title: t(`${docLabel(selectedType)} berhasil ditulis ulang`, `${docLabel(selectedType)} regenerated`),
+        description: instructions?.trim()
+          ? t('Versi baru disimpan dengan instruksi revisi.', 'New version saved with your revision instructions.')
+          : undefined,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Gagal menulis ulang dokumen');
+      setError(e instanceof Error ? e.message : t('Gagal menulis ulang dokumen', 'Failed to regenerate document'));
     } finally {
       setStreaming(false);
     }
@@ -818,10 +848,13 @@ export function DocumentPanel({
       onDocumentsChanged();
       toast({
         tone: 'success',
-        title: `v${ver.versionNumber} dipulihkan sebagai v${r.version.versionNumber}`,
+        title: t(
+          `v${ver.versionNumber} dipulihkan sebagai v${r.version.versionNumber}`,
+          `Restored v${ver.versionNumber} as v${r.version.versionNumber}`,
+        ),
       });
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Gagal memulihkan versi');
+      setError(e instanceof ApiError ? e.message : t('Gagal memulihkan versi', 'Failed to restore version'));
     } finally {
       setRestoring(false);
     }
@@ -831,9 +864,9 @@ export function DocumentPanel({
     const target = viewingVersion?.contentMd ?? content;
     try {
       await navigator.clipboard.writeText(target);
-      toast({ tone: 'success', title: 'Markdown disalin ke papan klip' });
+      toast({ tone: 'success', title: t('Markdown disalin ke papan klip', 'Markdown copied to clipboard') });
     } catch {
-      toast({ tone: 'error', title: 'Gagal menyalin ke papan klip' });
+      toast({ tone: 'error', title: t('Gagal menyalin ke papan klip', 'Failed to copy to clipboard') });
     }
   }
 
@@ -845,11 +878,14 @@ export function DocumentPanel({
       await navigator.clipboard.writeText(text);
       toast({
         tone: 'success',
-        title: 'Instruksi agent disalin',
-        description: 'Tempel sebagai system prompt atau pesan pertama bersama bundle spesifikasi.',
+        title: t('Instruksi agent disalin', 'Agent instructions copied'),
+        description: t(
+          'Tempel sebagai system prompt atau pesan pertama bersama bundle spesifikasi.',
+          'Paste as the system prompt or first message alongside the spec bundle.',
+        ),
       });
     } catch {
-      toast({ tone: 'error', title: 'Gagal menyalin instruksi agent' });
+      toast({ tone: 'error', title: t('Gagal menyalin instruksi agent', 'Failed to copy agent instructions') });
     } finally {
       setCopyingAgent(false);
     }
@@ -860,16 +896,19 @@ export function DocumentPanel({
       const target = viewingVersion?.contentMd ?? content;
       if (!target) return;
       const ver = viewingVersion?.versionNumber ?? versions[0]?.versionNumber;
-      const formatted = formatAgentSpecPrompt(project, DOC_LABEL[selectedType], ver, target);
+      const formatted = formatAgentSpecPrompt(project, docLabel(selectedType), ver, target);
       try {
         await navigator.clipboard.writeText(formatted);
         toast({
           tone: 'success',
-          title: `${DOC_LABEL[selectedType]} disalin untuk AI Agent`,
-          description: 'Format siap tempel ke Cursor, Claude Code, atau Antigravity.',
+          title: t(`${docLabel(selectedType)} disalin untuk AI Agent`, `${docLabel(selectedType)} copied for AI Agent`),
+          description: t(
+            'Format siap tempel ke Cursor, Claude Code, atau Antigravity.',
+            'Ready to paste into Cursor, Claude Code, Codex, or Antigravity.',
+          ),
         });
       } catch {
-        toast({ tone: 'error', title: 'Gagal menyalin ke papan klip' });
+        toast({ tone: 'error', title: t('Gagal menyalin ke papan klip', 'Failed to copy to clipboard') });
       }
       return;
     }
@@ -880,7 +919,7 @@ export function DocumentPanel({
         credentials: 'same-origin',
       });
       if (!res.ok) {
-        let msg = 'Dokumen inti belum lengkap untuk disalin seluruhnya.';
+        let msg = t('Dokumen inti belum lengkap untuk disalin seluruhnya.', 'Core documents are incomplete for full project copy.');
         try {
           const b = await res.json();
           msg = b?.error?.message ?? msg;
@@ -894,12 +933,12 @@ export function DocumentPanel({
       await navigator.clipboard.writeText(formatted);
       toast({
         tone: 'success',
-        title: 'Seluruh spesifikasi proyek disalin untuk AI Agent',
+        title: t('Seluruh spesifikasi proyek disalin untuk AI Agent', 'Entire project specification copied for AI Agent'),
       });
     } catch (e) {
       toast({
         tone: 'error',
-        title: 'Tidak dapat menyalin seluruh proyek',
+        title: t('Tidak dapat menyalin seluruh proyek', 'Unable to copy entire project'),
         description: e instanceof Error ? e.message : undefined,
       });
     } finally {
@@ -913,16 +952,19 @@ export function DocumentPanel({
     try {
       await api.post('/library', {
         kind: 'document',
-        title: activeDoc.title || DOC_LABEL[selectedType],
+        title: activeDoc.title || docLabel(selectedType),
         projectId: project.id,
         documentId: activeDoc.id,
         payload: viewingVersion?.contentMd ?? content,
       });
-      toast({ tone: 'success', title: `${DOC_LABEL[selectedType]} disimpan ke Library` });
+      toast({
+        tone: 'success',
+        title: t(`${docLabel(selectedType)} disimpan ke Library`, `${docLabel(selectedType)} saved to Library`),
+      });
     } catch (e) {
       toast({
         tone: 'error',
-        title: 'Gagal menyimpan ke Library',
+        title: t('Gagal menyimpan ke Library', 'Failed to save to Library'),
         description: e instanceof ApiError ? e.message : undefined,
       });
     } finally {
@@ -941,12 +983,12 @@ export function DocumentPanel({
       onDocumentsChanged();
       toast({
         tone: 'info',
-        title: next ? 'Dokumen dikunci' : 'Kunci dokumen dibuka',
+        title: next ? t('Dokumen dikunci', 'Document locked') : t('Kunci dokumen dibuka', 'Document unlocked'),
       });
     } catch (e) {
       toast({
         tone: 'error',
-        title: 'Gagal mengubah kunci',
+        title: t('Gagal mengubah kunci', 'Failed to update lock'),
         description: e instanceof ApiError ? e.message : undefined,
       });
     } finally {
@@ -975,6 +1017,7 @@ export function DocumentPanel({
   const isBatchWritingSelected = batchRunning && selectedLive?.status === 'writing';
   const isActivelyStreaming = streaming || isBatchWritingSelected;
   const liveReadyCount = orderedDocs.filter((d) => d.status === 'ready').length;
+  const staleDocsCount = orderedDocs.filter((d) => d.status === 'stale').length;
   const missingCount = Math.max(0, CORE_DOC_ORDER.length - liveReadyCount);
   const activeWritingDoc = orderedDocs.find((d) => d.status === 'generating');
 
@@ -989,25 +1032,27 @@ export function DocumentPanel({
   const editDirty = editing && editDraft !== content;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[256px_1fr] lg:items-start">
+    <div className="grid gap-4 sm:gap-5 lg:grid-cols-[13.5rem_minmax(0,1fr)] xl:grid-cols-[14.5rem_minmax(0,1fr)] lg:items-start">
       {/* Always-visible 6-document sidebar + batch controls */}
       <aside
         aria-label={t('Daftar enam dokumen spesifikasi', 'Six specification documents list')}
-        className="min-w-0 rounded-xl border border-line bg-sidebar p-2.5 lg:sticky lg:top-20 space-y-2.5"
+        className="min-w-0 space-y-2.5 lg:sticky lg:top-20 lg:border-r lg:border-line lg:pr-3"
       >
-        <div className="hidden lg:flex items-center justify-between px-2 pt-0.5">
-          <p className="text-xs font-medium text-ink-3">{t('Enam dokumen', 'Six documents')}</p>
+        <div className="flex items-center justify-between pt-0.5 lg:px-2">
+          <p className="text-xs font-medium text-ink-3">
+            {t('Enam dokumen', 'Six documents')}
+          </p>
           <span className="font-mono text-[11px] text-ink-3">
             {liveReadyCount}/{CORE_DOC_ORDER.length}
           </span>
         </div>
 
-        <ul className="flex gap-1.5 overflow-x-auto lg:flex-col lg:overflow-visible">
+        <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:flex lg:flex-col">
           {orderedDocs.map((d) => {
             const isSelected = d.type === selectedType;
             const live = batchDocs[d.type];
             return (
-              <li key={d.type} className="shrink-0">
+              <li key={d.type} className="min-w-0">
                 <button
                   type="button"
                   aria-current={isSelected ? 'true' : undefined}
@@ -1026,29 +1071,31 @@ export function DocumentPanel({
                     onSelectType(d.type);
                   }}
                   className={cn(
-                    'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2.5 rounded-lg px-3 py-2 text-left transition-colors',
+                    'flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-left transition-colors',
                     isSelected
-                      ? 'bg-surface text-ink'
-                      : 'text-ink-2 hover:bg-hover/70 hover:text-ink',
+                      ? 'border-accent bg-accent-soft text-ink'
+                      : 'border-line bg-surface text-ink-2 hover:bg-subtle hover:text-ink lg:border-transparent lg:bg-transparent',
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     <StatusIcon status={d.status} />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-medium">
-                        {DOC_LABEL[d.type]}
+                        {docLabel(d.type)}
                       </span>
                       <span className="hidden lg:block truncate text-[11px] text-ink-3">
                         {d.status === 'generating'
-                          ? 'Sedang ditulis...'
+                          ? t('Sedang ditulis...', 'Writing...')
                           : live?.status === 'failed'
-                            ? 'Gagal ditulis'
-                            : DOC_SUBTITLE[d.type]}
+                            ? t('Gagal ditulis', 'Failed')
+                            : d.status === 'stale'
+                              ? t('Perlu diselaraskan', 'Needs sync')
+                              : docSubtitle(d.type)}
                       </span>
                     </span>
                   </span>
                   {d.isLocked && (
-                    <Lock className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Terkunci" />
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label={t('Terkunci', 'Locked')} />
                   )}
                 </button>
               </li>
@@ -1063,7 +1110,7 @@ export function DocumentPanel({
               <div className="flex items-center justify-between text-xs text-ink-2 px-1">
                 <span className="inline-flex items-center gap-1.5 font-medium text-accent-ink">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  Menulis {liveReadyCount}/{CORE_DOC_ORDER.length}
+                  {t('Menulis', 'Writing')} {liveReadyCount}/{CORE_DOC_ORDER.length}
                 </span>
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-3">
                   <Clock className="h-3 w-3" aria-hidden="true" />
@@ -1080,7 +1127,7 @@ export function DocumentPanel({
                     onSelectType(activeWritingDoc.type);
                   }}
                 >
-                  Ikuti {DOC_LABEL[activeWritingDoc.type]}
+                  {t(`Ikuti ${docLabel(activeWritingDoc.type)}`, `Follow ${docLabel(activeWritingDoc.type)}`)}
                 </Button>
               )}
               <Button
@@ -1091,7 +1138,7 @@ export function DocumentPanel({
                 onClick={() => void stopBatch()}
               >
                 <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                {stoppingBatch ? 'Menghentikan...' : 'Hentikan batch'}
+                {stoppingBatch ? t('Menghentikan...', 'Stopping...') : t('Hentikan batch', 'Stop batch')}
               </Button>
             </div>
           ) : missingCount > 0 ? (
@@ -1104,42 +1151,50 @@ export function DocumentPanel({
             >
               <Play className="h-3.5 w-3.5" aria-hidden="true" />
               {startingBatch
-                ? 'Memulai...'
-                : liveReadyCount === 0
-                  ? 'Buat 6 dokumen'
-                  : `Lanjutkan sisa (${missingCount})`}
+                ? t('Memulai...', 'Starting...')
+                : liveReadyCount === 0 && staleDocsCount === 0
+                  ? t('Buat 6 dokumen', 'Generate 6 documents')
+                  : staleDocsCount > 0
+                    ? t(`Selaraskan sisa (${missingCount})`, `Sync remaining (${missingCount})`)
+                    : t(`Lanjutkan sisa (${missingCount})`, `Continue remaining (${missingCount})`)}
             </Button>
           ) : null}
         </div>
       </aside>
 
       {/* Main Document Studio (live stream + formatted preview + edit + history) */}
-      <section className="min-w-0 rounded-xl border border-line bg-surface shadow-panel overflow-hidden">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-sidebar/40 px-5 py-3.5">
+      <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-surface">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-sidebar/40 px-4 py-3 sm:px-5 sm:py-3.5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate text-lg font-semibold tracking-tight text-ink">
-                {activeDoc?.title ?? DOC_LABEL[selectedType]}
+                {activeDoc?.title ?? docLabel(selectedType)}
               </h2>
               <Link
                 className="text-xs font-medium text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
                 href={`/docs#panduan-${selectedType}`}
               >
-                Panduan {DOC_LABEL[selectedType]}
+                {t(`Panduan ${docLabel(selectedType)}`, `${docLabel(selectedType)} guide`)}
               </Link>
               {isBatchWritingSelected && (
                 <Badge tone="live" dot>
-                  Menulis langsung
+                  {t('Menulis langsung', 'Live writing')}
                 </Badge>
               )}
-              {activeDoc?.isLocked && <Badge tone="warn">Terkunci</Badge>}
+              {activeDoc?.isLocked && <Badge tone="warn">{t('Terkunci', 'Locked')}</Badge>}
+              {activeDoc?.status === 'stale' && !isBatchWritingSelected && (
+                <Badge tone="warn">{t('Perlu diselaraskan', 'Needs sync')}</Badge>
+              )}
             </div>
             <p className="mt-0.5 font-mono text-xs text-ink-3">
               {isBatchWritingSelected
-                ? `Sedang ditulis di server · ${mmss(batchElapsed)}`
+                ? t(`Sedang ditulis di server · ${mmss(batchElapsed)}`, `Generating on server · ${mmss(batchElapsed)}`)
                 : activeDoc?.lastGeneratedAt
-                  ? `Diperbarui ${formatTimeAgo(activeDoc.lastGeneratedAt)}`
-                  : 'Belum ditulis'}
+                  ? t(
+                      `Diperbarui ${formatTimeAgo(activeDoc.lastGeneratedAt, locale)}`,
+                      `Updated ${formatTimeAgo(activeDoc.lastGeneratedAt, locale)}`,
+                    )
+                  : t('Belum ditulis', 'Not generated yet')}
               {displayedContent ? ` · ${formatBytes(displayedContent)}` : ''}
             </p>
           </div>
@@ -1150,33 +1205,33 @@ export function DocumentPanel({
               <div
                 className="inline-flex rounded-lg border border-line/80 bg-sidebar p-0.5"
                 role="group"
-                aria-label="Mode tampilan dokumen"
+                aria-label={t('Mode tampilan dokumen', 'Document view mode')}
               >
                 <button
                   type="button"
                   aria-pressed={!editing}
                   onClick={() => setEditing(false)}
                   className={cn(
-                    'inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    'inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
                     !editing ? 'bg-surface text-ink' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Pratinjau</span>
+                  <span>{t('Pratinjau', 'Preview')}</span>
                 </button>
                 <button
                   type="button"
                   aria-pressed={editing}
                   disabled={Boolean(activeDoc?.isLocked)}
-                  title={activeDoc?.isLocked ? 'Buka kunci dokumen untuk menyunting' : undefined}
+                  title={activeDoc?.isLocked ? t('Buka kunci dokumen untuk menyunting', 'Unlock document to edit') : undefined}
                   onClick={enterEdit}
                   className={cn(
-                    'inline-flex min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-45',
+                    'inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors disabled:opacity-45',
                     editing ? 'bg-surface text-ink' : 'text-ink-2 hover:text-ink',
                   )}
                 >
                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Sunting</span>
+                  <span>{t('Sunting', 'Edit')}</span>
                 </button>
               </div>
             )}
@@ -1193,11 +1248,14 @@ export function DocumentPanel({
                     <span className="hidden sm:inline text-ink-3">({versions.length})</span>
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-96 p-0 overflow-hidden" align="end">
+                <PopoverContent className="w-[calc(100vw-2rem)] max-w-96 p-0 overflow-hidden" align="end">
                   <div className="border-b border-line bg-sidebar/60 px-4 py-3">
-                    <p className="text-sm font-semibold text-ink">Riwayat versi</p>
+                    <p className="text-sm font-semibold text-ink">{t('Riwayat versi', 'Version history')}</p>
                     <p className="text-xs text-ink-2">
-                      Pilih versi untuk melihat isinya atau memulihkannya sebagai versi terbaru.
+                      {t(
+                        'Pilih versi untuk melihat isinya atau memulihkannya sebagai versi terbaru.',
+                        'Select a version to inspect or restore it as the latest version.',
+                      )}
                     </p>
                   </div>
                   <ol className="max-h-72 divide-y divide-line overflow-y-auto">
@@ -1226,11 +1284,11 @@ export function DocumentPanel({
                                   v{v.versionNumber}
                                 </span>
                                 <Badge tone={isHead ? 'ready' : 'neutral'}>
-                                  {isHead ? 'Terbaru' : SOURCE_LABEL[v.source] ?? v.source}
+                                  {isHead ? t('Terbaru', 'Latest') : sourceLabel[v.source] ?? v.source}
                                 </Badge>
                               </span>
                               <time className="font-mono text-[11px] text-ink-3">
-                                {new Date(v.createdAt).toLocaleDateString('id-ID', {
+                                {new Date(v.createdAt).toLocaleDateString(locale === 'en' ? 'en-US' : 'id-ID', {
                                   day: 'numeric',
                                   month: 'short',
                                   hour: '2-digit',
@@ -1247,7 +1305,7 @@ export function DocumentPanel({
                               <p className="mt-1 font-mono text-[11px] text-ink-3">
                                 {v.modelUsed}
                                 {v.generationMs
-                                  ? ` · ${(v.generationMs / 1000).toFixed(1)} dtk`
+                                  ? ` · ${(v.generationMs / 1000).toFixed(1)} ${t('dtk', 's')}`
                                   : ''}
                               </p>
                             )}
@@ -1266,8 +1324,8 @@ export function DocumentPanel({
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="secondary" disabled={copyingProject}>
                     <TerminalSquare className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                    <span className="hidden sm:inline">Salin untuk AI Agent</span>
-                    <span className="sm:hidden">Salin AI</span>
+                    <span className="hidden sm:inline">{t('Salin untuk AI Agent', 'Copy for AI Agent')}</span>
+                    <span className="sm:hidden">{t('Salin AI', 'Copy AI')}</span>
                     <ChevronDown className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -1278,21 +1336,21 @@ export function DocumentPanel({
                     className="font-medium"
                   >
                     <TerminalSquare className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                    {copyingAgent ? 'Menyalin instruksi...' : 'Salin instruksi agent'}
+                    {copyingAgent ? t('Menyalin instruksi...', 'Copying instructions...') : t('Salin instruksi agent', 'Copy agent instructions')}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => void copyForAgent('doc')}>
                     <Copy className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                    Salin {DOC_LABEL[selectedType]} untuk AI Agent
+                    {t(`Salin ${docLabel(selectedType)} untuk AI Agent`, `Copy ${docLabel(selectedType)} for AI Agent`)}
                   </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => void copyForAgent('project')}>
                     <TerminalSquare className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                    Salin seluruh proyek untuk AI Agent
+                    {t('Salin seluruh proyek untuk AI Agent', 'Copy entire project for AI Agent')}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => void copyMarkdown()}>
                     <Copy className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                    Salin Markdown mentah
+                    {t('Salin Markdown mentah', 'Copy raw Markdown')}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1307,9 +1365,9 @@ export function DocumentPanel({
                 disabled={streaming || batchRunning || Boolean(activeDoc?.isLocked)}
                 title={
                   batchRunning
-                    ? 'Tunggu penulisan batch selesai'
+                    ? t('Tunggu penulisan batch selesai', 'Wait for batch generation to finish')
                     : activeDoc?.isLocked
-                      ? 'Buka kunci untuk menulis ulang'
+                      ? t('Buka kunci untuk menulis ulang', 'Unlock document to regenerate')
                       : undefined
                 }
               >
@@ -1317,14 +1375,18 @@ export function DocumentPanel({
                   className={cn('h-3.5 w-3.5', streaming && 'animate-spin')}
                   aria-hidden="true"
                 />
-                {streaming ? 'Menulis...' : content ? 'Tulis ulang' : 'Buat dokumen'}
+                {streaming
+                  ? t('Menulis...', 'Writing...')
+                  : content
+                    ? t('Tulis ulang', 'Regenerate')
+                    : t('Buat dokumen', 'Generate document')}
               </Button>
             )}
 
             {/* Secondary overflow menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="icon" variant="ghost" aria-label="Aksi dokumen lainnya">
+                <Button size="icon" variant="ghost" aria-label={t('Aksi dokumen lainnya', 'More document actions')}>
                   <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
@@ -1334,7 +1396,7 @@ export function DocumentPanel({
                   onSelect={() => void saveToLibrary()}
                 >
                   <BookMarked className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-                  Simpan ke Library
+                  {t('Simpan ke Library', 'Save to Library')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={lockBusy || !activeDoc}
@@ -1345,7 +1407,7 @@ export function DocumentPanel({
                   ) : (
                     <Lock className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
                   )}
-                  {activeDoc?.isLocked ? 'Buka kunci dokumen' : 'Kunci dokumen'}
+                  {activeDoc?.isLocked ? t('Buka kunci dokumen', 'Unlock document') : t('Kunci dokumen', 'Lock document')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -1364,14 +1426,14 @@ export function DocumentPanel({
               <span className="flex items-center gap-2 min-w-0">
                 <TerminalSquare className="h-3.5 w-3.5 shrink-0 text-accent-ink" aria-hidden="true" />
                 <span className="truncate font-medium text-ink">
-                  Cara memakai spesifikasi ini di AI coding agent
+                  {t('Cara memakai spesifikasi ini di AI coding agent', 'How to use these specs in an AI coding agent')}
                 </span>
                 <span className="hidden sm:inline text-ink-3">
-                  (pakai menu Ekspor &amp; Salin untuk AI Agent di atas)
+                  {t('(pakai menu Ekspor & Salin untuk AI Agent di atas)', '(use Export & Copy for AI Agent above)')}
                 </span>
               </span>
               <span className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-medium text-accent-ink">
-                <span>{agentGuideOpen ? 'Tutup' : 'Lihat langkah'}</span>
+                <span>{agentGuideOpen ? t('Tutup', 'Close') : t('Lihat langkah', 'Show steps')}</span>
                 <ChevronDown
                   className={cn('h-3.5 w-3.5 transition-transform', agentGuideOpen && 'rotate-180')}
                   aria-hidden="true"
@@ -1381,16 +1443,30 @@ export function DocumentPanel({
 
             {agentGuideOpen && (
               <div className="mt-3 space-y-2.5 border-t border-line/70 pt-3 text-xs leading-relaxed text-ink-2">
-                <p className="text-ink">{AGENT_USAGE_HINT}</p>
+                <p className="text-ink">
+                  {t(
+                    AGENT_USAGE_HINT,
+                    'Hand the numbered specification bundle and companion instructions to your AI coding agent before it writes code.',
+                  )}
+                </p>
                 <ol className="list-decimal space-y-1.5 pl-4">
                   <li>
-                    Buka menu <strong className="text-ink">Ekspor → Unduh paket ZIP</strong> di pojok kanan atas proyek. Paket ZIP sudah menyertakan 6 dokumen bernomor dan file <code className="font-mono text-[11px] text-ink">AGENT_INSTRUCTIONS.md</code>.
+                    {t(
+                      'Buka menu Ekspor -> Unduh paket ZIP di pojok kanan atas proyek. Paket ZIP sudah menyertakan 6 dokumen bernomor dan file AGENT_INSTRUCTIONS.md.',
+                      'Open Export -> Download ZIP bundle at the top right. The archive includes all 6 numbered specs plus AGENT_INSTRUCTIONS.md.',
+                    )}
                   </li>
                   <li>
-                    Buka menu <strong className="text-ink">Salin untuk AI Agent → Salin instruksi agent</strong> di bilah atas dokumen ini. {AGENT_PLACEMENT_HINT}
+                    {t(
+                      `Buka menu Salin untuk AI Agent -> Salin instruksi agent di bilah atas dokumen ini. ${AGENT_PLACEMENT_HINT}`,
+                      'Open Copy for AI Agent -> Copy agent instructions above and paste it into your agent system prompt or repository rules.',
+                    )}
                   </li>
                   <li>
-                    Urutan baca yang dianjurkan untuk agent: <span className="font-mono text-[11px] text-ink">06_Project_Memory.md</span> dan <span className="font-mono text-[11px] text-ink">01_PRD.md</span> dulu, lalu <span className="font-mono text-[11px] text-ink">02_Architecture.md</span>, <span className="font-mono text-[11px] text-ink">03_Database.md</span>, <span className="font-mono text-[11px] text-ink">04_API_Contracts.md</span>, dan eksekusi bertahap lewat <span className="font-mono text-[11px] text-ink">05_Task_Checklist.md</span>.
+                    {t(
+                      'Urutan baca yang dianjurkan untuk agent: 06_Project_Memory.md dan 01_PRD.md dulu, lalu 02_Architecture.md, 03_Database.md, 04_API_Contracts.md, dan eksekusi bertahap lewat 05_Task_Checklist.md.',
+                      'Recommended reading order for agents: 06_Project_Memory.md and 01_PRD.md first, then 02_Architecture.md, 03_Database.md, 04_API_Contracts.md, and build step by step via 05_Task_Checklist.md.',
+                    )}
                   </li>
                 </ol>
               </div>
@@ -1398,20 +1474,57 @@ export function DocumentPanel({
           </div>
         )}
 
-        {(error || batchError) && (
+        {(error || batchError || (selectedLive?.status === 'failed' && selectedLive.error) || (activeDoc?.status === 'failed' && lastError?.message)) && (
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 border-b border-danger/30 bg-danger-soft px-5 py-3 text-sm text-danger-ink"
           >
-            <span className="flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{batchError ?? error}</span>
+            <span className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                {batchError ??
+                  error ??
+                  (selectedLive?.status === 'failed' && selectedLive.error) ??
+                  (lastError?.code === 'OUTPUT_TRUNCATED'
+                    ? t(
+                        `Gagal (OUTPUT_TRUNCATED): Output model terpotong karena menyentuh batas token${lastError.modelId ? ` (${lastError.modelId})` : ''}. Coba klik "Buat ${docLabel(selectedType)} saja" atau turunkan Reasoning di Models.`,
+                        `Failed (OUTPUT_TRUNCATED): Model output hit the token limit and was truncated${lastError.modelId ? ` (${lastError.modelId})` : ''}. Retry generating this document or lower Reasoning effort in Models.`,
+                      )
+                    : `${lastError?.code ? `[${lastError.code}] ` : ''}${lastError?.message ?? ''}`)}
+              </span>
             </span>
             {onBackToInterview && !batchRunning && (
               <Button size="sm" variant="secondary" onClick={onBackToInterview}>
-                Kembali ke Wawancara
+                {t('Kembali ke Wawancara', 'Back to Interview')}
               </Button>
             )}
+          </div>
+        )}
+
+        {/* Stale downstream document notice */}
+        {activeDoc?.status === 'stale' && !isBatchWritingSelected && !editing && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border-b border-warn/30 bg-warn-soft px-5 py-2.5 text-xs text-ink"
+          >
+            <span className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+              <span>
+                {t(
+                  'Dokumen upstream sebelumnya telah diperbarui. Tulis ulang dokumen ini (atau klik Selaraskan sisa) agar seluruh spesifikasi tetap konsisten sebelum ekspor.',
+                  'An upstream document was updated. Regenerate this document (or click Sync remaining) so the full specification stays consistent before export.',
+                )}
+              </span>
+            </span>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={streaming || batchRunning || Boolean(activeDoc?.isLocked)}
+              onClick={() => void regenerate()}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              {t('Selaraskan sekarang', 'Sync now')}
+            </Button>
           </div>
         )}
 
@@ -1422,13 +1535,13 @@ export function DocumentPanel({
             className="flex flex-wrap items-center justify-between gap-3 border-b border-warn/30 bg-warn-soft px-5 py-2.5 text-xs text-ink"
           >
             <span>
-              Sedang melihat versi lama{' '}
+              {t('Sedang melihat versi lama', 'Viewing older version')}{' '}
               <strong className="font-mono">v{viewingVersion.versionNumber}</strong>
               {viewingVersion.changeSummary ? `: ${viewingVersion.changeSummary}` : '.'}
             </span>
             <div className="flex items-center gap-2">
               <Button size="sm" variant="ghost" onClick={() => setViewingVersion(null)}>
-                Kembali ke terbaru
+                {t('Kembali ke terbaru', 'Back to latest')}
               </Button>
               <Button
                 size="sm"
@@ -1437,13 +1550,13 @@ export function DocumentPanel({
                 onClick={() => void restoreVersion(viewingVersion)}
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                {restoring ? 'Memulihkan...' : 'Pulihkan versi ini'}
+                {restoring ? t('Memulihkan...', 'Restoring...') : t('Pulihkan versi ini', 'Restore this version')}
               </Button>
             </div>
           </div>
         )}
 
-        <div className="p-5 sm:p-7">
+        <div className="p-4 sm:p-6 lg:p-7">
           {isBatchWritingSelected ? (
             displayedContent.trim().length > 0 ? (
               <div className="pb-6">
@@ -1454,24 +1567,38 @@ export function DocumentPanel({
               <div className="flex flex-col items-start gap-2.5 py-6">
                 <p className="inline-flex items-center gap-2 font-mono text-xs text-ink-2">
                   <span className="wet-caret" aria-hidden="true" />
-                  Menunggu token pertama untuk {DOC_LABEL[selectedType]} ({mmss(batchElapsed)})...
+                  {t(
+                    `Menunggu token pertama untuk ${docLabel(selectedType)} (${mmss(batchElapsed)})...`,
+                    `Waiting for first token for ${docLabel(selectedType)} (${mmss(batchElapsed)})...`,
+                  )}
                 </p>
                 <p className="max-w-lg text-xs leading-relaxed text-ink-3">
-                  Penulisan berjalan di server. Kamu boleh berpindah dokumen, refresh halaman, atau membuka menu lain tanpa menghentikan proses.
+                  {t(
+                    'Penulisan berjalan di server. Kamu boleh berpindah dokumen, refresh halaman, atau membuka menu lain tanpa menghentikan proses.',
+                    'Generation runs on the server. You can switch documents, refresh the page, or visit other pages without stopping it.',
+                  )}
                 </p>
               </div>
             )
           ) : loading ? (
-            <p className="font-mono text-xs text-ink-3">Memuat isi dokumen...</p>
+            <div role="status" aria-live="polite" className="space-y-3 py-2">
+              <span className="sr-only">{t('Memuat isi dokumen...', 'Loading document...')}</span>
+              <div className="h-6 w-48 animate-pulse rounded-md bg-subtle" />
+              <div className="h-4 w-full animate-pulse rounded-md bg-subtle" />
+              <div className="h-4 w-5/6 animate-pulse rounded-md bg-subtle" />
+              <div className="h-4 w-2/3 animate-pulse rounded-md bg-subtle" />
+            </div>
           ) : editing ? (
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-sidebar/60 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-ink-2">
                   <Badge tone={editDirty ? 'live' : 'neutral'}>
-                    {editDirty ? 'Ada perubahan' : 'Belum berubah'}
+                    {editDirty ? t('Ada perubahan', 'Unsaved changes') : t('Belum berubah', 'No changes')}
                   </Badge>
                   <span className="font-mono text-ink-3">{formatBytes(editDraft)}</span>
-                  <span className="hidden sm:inline font-mono text-ink-3">· Ctrl/Cmd+S simpan</span>
+                  <span className="hidden sm:inline font-mono text-ink-3">
+                    {t('· Ctrl/Cmd+S simpan', '· Ctrl/Cmd+S to save')}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -1481,7 +1608,7 @@ export function DocumentPanel({
                     onClick={() => setEditing(false)}
                   >
                     <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    Batal
+                    {t('Batal', 'Cancel')}
                   </Button>
                   <Button
                     size="sm"
@@ -1490,28 +1617,32 @@ export function DocumentPanel({
                     onClick={() => void saveEdit()}
                   >
                     <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                    {savingEdit ? 'Menyimpan...' : 'Simpan versi baru'}
+                    {savingEdit ? t('Menyimpan...', 'Saving...') : t('Simpan versi baru', 'Save new version')}
                   </Button>
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="edit-change-summary" className="block text-xs font-medium text-ink-2">
-                  Catatan versi <span className="font-normal text-ink-3">(opsional)</span>
+                  {t('Catatan versi', 'Version note')}{' '}
+                  <span className="font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
                 </label>
                 <input
                   id="edit-change-summary"
                   value={changeSummary}
                   onChange={(e) => setChangeSummary(e.target.value)}
                   maxLength={200}
-                  placeholder="Contoh: Tambah batasan rate limit dan skema webhook"
+                  placeholder={t(
+                    'Contoh: Tambah batasan rate limit dan skema webhook',
+                    'e.g. Add rate limit bounds and webhook payload schema',
+                  )}
                   className="w-full min-h-10 rounded-lg border border-line bg-canvas/70 px-3 py-1.5 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="edit-markdown-body" className="block text-xs font-medium text-ink-2">
-                  Isi Markdown
+                  {t('Isi Markdown', 'Markdown content')}
                 </label>
                 <textarea
                   id="edit-markdown-body"
@@ -1531,12 +1662,15 @@ export function DocumentPanel({
           ) : batchRunning ? (
             <div className="flex flex-col items-start gap-3 rounded-xl border border-line bg-canvas/50 p-7">
               <p className="text-sm font-medium text-ink">
-                {DOC_LABEL[selectedType]} masuk antrean penulisan
+                {t(`${docLabel(selectedType)} masuk antrean penulisan`, `${docLabel(selectedType)} is queued for generation`)}
               </p>
               <p className="max-w-lg text-xs leading-relaxed text-ink-2">
                 {activeWritingDoc
-                  ? `Saat ini server sedang menulis ${DOC_LABEL[activeWritingDoc.type]}. Begitu selesai, dokumen berikutnya akan dimulai otomatis.`
-                  : 'Server sedang menyiapkan penulisan dokumen.'}
+                  ? t(
+                      `Saat ini server sedang menulis ${docLabel(activeWritingDoc.type)}. Begitu selesai, dokumen berikutnya akan dimulai otomatis.`,
+                      `The server is currently writing ${docLabel(activeWritingDoc.type)}. The next document starts automatically once it finishes.`,
+                    )
+                  : t('Server sedang menyiapkan penulisan dokumen.', 'Server is preparing document generation.')}
               </p>
               {activeWritingDoc && (
                 <Button
@@ -1547,17 +1681,23 @@ export function DocumentPanel({
                     onSelectType(activeWritingDoc.type);
                   }}
                 >
-                  Lihat {DOC_LABEL[activeWritingDoc.type]} yang sedang ditulis
+                  {t(
+                    `Lihat ${docLabel(activeWritingDoc.type)} yang sedang ditulis`,
+                    `View ${docLabel(activeWritingDoc.type)} currently writing`,
+                  )}
                 </Button>
               )}
             </div>
           ) : (
             <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line-strong bg-canvas/50 p-7">
               <h3 className="text-base font-semibold text-ink">
-                {DOC_LABEL[selectedType]} belum dibuat
+                {t(`${docLabel(selectedType)} belum dibuat`, `${docLabel(selectedType)} not generated yet`)}
               </h3>
               <p className="max-w-lg text-sm leading-relaxed text-ink-2">
-                Buat keenam dokumen spesifikasi secara berurutan agar setiap dokumen saling merujuk, atau buat {DOC_LABEL[selectedType]} ini saja terlebih dahulu.
+                {t(
+                  `Buat keenam dokumen spesifikasi secara berurutan agar setiap dokumen saling merujuk, atau buat ${docLabel(selectedType)} ini saja terlebih dahulu.`,
+                  `Generate all six specification documents in dependency order so they cross-reference cleanly, or generate ${docLabel(selectedType)} alone first.`,
+                )}
               </p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">
                 <Button
@@ -1567,17 +1707,19 @@ export function DocumentPanel({
                 >
                   <Play className="h-3.5 w-3.5" aria-hidden="true" />
                   {startingBatch
-                    ? 'Memulai...'
+                    ? t('Memulai...', 'Starting...')
                     : liveReadyCount === 0
-                      ? 'Buat 6 dokumen sekaligus'
-                      : `Lanjutkan sisa (${missingCount} dokumen)`}
+                      ? t('Buat 6 dokumen sekaligus', 'Generate all 6 documents')
+                      : t(`Lanjutkan sisa (${missingCount} dokumen)`, `Continue remaining (${missingCount} docs)`)}
                 </Button>
                 <Button
                   variant="secondary"
                   onClick={() => void regenerate()}
                   disabled={streaming || startingBatch}
                 >
-                  {streaming ? 'Menulis...' : `Buat ${DOC_LABEL[selectedType]} saja`}
+                  {streaming
+                    ? t('Menulis...', 'Writing...')
+                    : t(`Buat ${docLabel(selectedType)} saja`, `Generate ${docLabel(selectedType)} only`)}
                 </Button>
               </div>
             </div>
@@ -1589,17 +1731,20 @@ export function DocumentPanel({
       <Dialog open={regenOpen} onOpenChange={setRegenOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Tulis ulang {DOC_LABEL[selectedType]}</DialogTitle>
+            <DialogTitle>{t(`Tulis ulang ${docLabel(selectedType)}`, `Regenerate ${docLabel(selectedType)}`)}</DialogTitle>
             <DialogDescription>
-              Berikan instruksi revisi spesifik agar bagian penting diperbarui tanpa mengubah
-              bagian lain yang sudah tepat. Versi sebelumnya tetap tersimpan di riwayat.
+              {t(
+                'Berikan instruksi revisi spesifik agar bagian penting diperbarui tanpa mengubah bagian lain yang sudah tepat. Versi sebelumnya tetap tersimpan di riwayat.',
+                'Provide targeted revision instructions to update specific sections without losing what already works. Previous versions stay in history.',
+              )}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3">
             <div className="space-y-1.5">
               <label htmlFor="regen-instructions" className="block text-sm font-medium text-ink">
-                Instruksi revisi <span className="font-normal text-ink-3">(opsional)</span>
+                {t('Instruksi revisi', 'Revision instructions')}{' '}
+                <span className="font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
               </label>
               <textarea
                 id="regen-instructions"
@@ -1607,15 +1752,18 @@ export function DocumentPanel({
                 maxLength={4000}
                 value={regenInstructions}
                 onChange={(e) => setRegenInstructions(e.target.value)}
-                placeholder="Contoh: Tambahkan tabel audit_logs, pisahkan role admin dan kasir, dan buat diagram alur pembayaran..."
+                placeholder={t(
+                  'Contoh: Tambahkan tabel audit_logs, pisahkan role admin dan kasir, dan buat diagram alur pembayaran...',
+                  'e.g. Add an audit_logs table, separate admin and cashier roles, and add a payment flow diagram...',
+                )}
                 className="w-full rounded-xl border border-line bg-canvas/70 p-3 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
               />
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-ink-3">Saran cepat</p>
+              <p className="text-xs font-medium text-ink-3">{t('Saran cepat', 'Quick suggestions')}</p>
               <div className="flex flex-wrap gap-1.5">
-                {QUICK_REVISION_PROMPTS.map((chip) => (
+                {quickRevisionPrompts.map((chip) => (
                   <button
                     key={chip}
                     type="button"
@@ -1633,7 +1781,7 @@ export function DocumentPanel({
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRegenOpen(false)}>
-              Batal
+              {t('Batal', 'Cancel')}
             </Button>
             <Button
               variant="primary"
@@ -1641,7 +1789,9 @@ export function DocumentPanel({
               disabled={streaming}
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              {regenInstructions.trim() ? 'Terapkan revisi' : 'Tulis ulang penuh'}
+              {regenInstructions.trim()
+                ? t('Terapkan revisi', 'Apply revision')
+                : t('Tulis ulang penuh', 'Full regenerate')}
             </Button>
           </DialogFooter>
         </DialogContent>

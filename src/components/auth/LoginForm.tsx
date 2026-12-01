@@ -9,12 +9,27 @@ import { Button } from '@/components/ui';
 import { AuthShowcaseShell } from './AuthShowcaseShell';
 import { GoogleOAuthButton } from './GoogleOAuthButton';
 
-const OAUTH_ERROR_MESSAGES: Record<string, string> = {
-  google_not_configured: 'Login Google belum dikonfigurasi di server ini. Silakan masuk dengan email dan kata sandi.',
-  google_denied: 'Login Google dibatalkan. Kamu bisa mencoba lagi atau masuk dengan email.',
-  google_state_invalid: 'Sesi login Google kedaluwarsa. Silakan coba masuk lagi.',
-  google_unverified: 'Email pada akun Google tersebut belum terverifikasi.',
-  google_failed: 'Gagal memverifikasi akun Google. Coba lagi sebentar lagi.',
+const OAUTH_ERROR_MESSAGES: Record<string, { id: string; en: string }> = {
+  google_not_configured: {
+    id: 'Login Google belum dikonfigurasi di server ini. Silakan masuk dengan email dan kata sandi.',
+    en: 'Google sign-in is not configured on this server yet. Please sign in with email and password.',
+  },
+  google_denied: {
+    id: 'Login Google dibatalkan. Kamu bisa mencoba lagi atau masuk dengan email.',
+    en: 'Google sign-in was cancelled. You can try again or sign in with email.',
+  },
+  google_state_invalid: {
+    id: 'Sesi login Google kedaluwarsa. Silakan coba masuk lagi.',
+    en: 'Google sign-in session expired. Please try signing in again.',
+  },
+  google_unverified: {
+    id: 'Email pada akun Google tersebut belum terverifikasi.',
+    en: 'The email on that Google account is not verified.',
+  },
+  google_failed: {
+    id: 'Gagal memverifikasi akun Google. Coba lagi sebentar lagi.',
+    en: 'Could not verify your Google account. Please try again shortly.',
+  },
 };
 
 export function LoginForm({
@@ -26,13 +41,13 @@ export function LoginForm({
   initialErrorCode?: string | null;
   nextPath?: string;
 }) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: string }>(() =>
     initialErrorCode && OAUTH_ERROR_MESSAGES[initialErrorCode]
-      ? { form: OAUTH_ERROR_MESSAGES[initialErrorCode] }
+      ? { form: OAUTH_ERROR_MESSAGES[initialErrorCode][locale] }
       : {},
   );
   const [busy, setBusy] = useState(false);
@@ -40,8 +55,12 @@ export function LoginForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) next.email = 'Masukkan email yang valid.';
-    if (password.length === 0) next.password = 'Kata sandi wajib diisi.';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      next.email = t('Masukkan email yang valid.', 'Enter a valid email address.');
+    }
+    if (password.length === 0) {
+      next.password = t('Kata sandi wajib diisi.', 'Password is required.');
+    }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -51,9 +70,9 @@ export function LoginForm({
       window.location.assign(nextPath || '/studio');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'INVALID_CREDENTIALS') {
-        setErrors({ form: 'Email atau kata sandi salah.' });
+        setErrors({ form: t('Email atau kata sandi salah.', 'Invalid email or password.') });
       } else {
-        setErrors({ form: err instanceof ApiError ? err.message : 'Gagal masuk. Coba lagi.' });
+        setErrors({ form: err instanceof ApiError ? err.message : t('Gagal masuk. Coba lagi.', 'Sign-in failed. Please try again.') });
       }
       setBusy(false);
     }

@@ -84,15 +84,7 @@ const URL_SHORTCUTS: { label: string; url: string }[] = [
   { label: 'OpenAI', url: 'https://api.openai.com/v1' },
   { label: 'Kenari', url: 'https://api.kenari.id/v1' },
   { label: 'OpenRouter', url: 'https://openrouter.ai/api/v1' },
-  { label: 'Ollama lokal', url: 'http://localhost:11434/v1' },
-];
-
-const EFFORT_OPTIONS: { value: ReasoningEffort | null; label: string; short: string; hint: string }[] = [
-  { value: null, label: 'Default', short: 'def', hint: 'Ikut penyedia' },
-  { value: 'none', label: 'Off', short: 'off', hint: 'Tanpa penalaran' },
-  { value: 'low', label: 'Low', short: 'low', hint: 'Cepat, dangkal' },
-  { value: 'medium', label: 'Medium', short: 'med', hint: 'Seimbang' },
-  { value: 'high', label: 'High', short: 'high', hint: 'Lambat, teliti' },
+  { label: 'Ollama', url: 'http://localhost:11434/v1' },
 ];
 
 function maskLast4(key: string): string {
@@ -118,6 +110,7 @@ function ModelPicker({
   allowManual?: boolean;
   fullWidth?: boolean;
 }) {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [manual, setManual] = useState(false);
@@ -151,7 +144,7 @@ function ModelPicker({
         <button
           type="button"
           disabled={disabled}
-          aria-label={`${label}: ${value || 'Pilih model'}`}
+          aria-label={`${label}: ${value || t('Pilih model', 'Select model')}`}
           className={cn(
             'inline-flex min-h-10 max-w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-line bg-canvas/70 px-3 py-1.5',
             'font-mono text-xs text-ink transition-colors hover:border-line-strong hover:bg-subtle/60',
@@ -160,7 +153,7 @@ function ModelPicker({
             fullWidth && 'w-full',
           )}
         >
-          <span className="truncate">{value || 'Pilih model'}</span>
+          <span className="truncate">{value || t('Pilih model', 'Select model')}</span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden="true" />
         </button>
       </PopoverTrigger>
@@ -177,8 +170,8 @@ function ModelPicker({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Saring ${options.length} model`}
-                aria-label={`Saring model untuk ${label}`}
+                placeholder={t(`Saring ${options.length} model`, `Filter ${options.length} models`)}
+                aria-label={t(`Saring model untuk ${label}`, `Filter models for ${label}`)}
                 className="min-h-9 w-full rounded-lg border border-line bg-canvas pl-8 pr-2.5 text-xs text-ink placeholder:text-ink-3 focus:border-accent"
               />
             </div>
@@ -186,10 +179,12 @@ function ModelPicker({
         )}
 
         {!manual && (
-          <ul className="max-h-60 overflow-y-auto p-1.5" role="listbox" aria-label={`Daftar model ${label}`}>
+          <ul className="max-h-60 overflow-y-auto p-1.5" role="listbox" aria-label={t(`Daftar model ${label}`, `${label} model list`)}>
             {filtered.length === 0 ? (
               <li className="px-2.5 py-3 text-center text-xs text-ink-3">
-                {options.length === 0 ? 'Belum ada daftar model.' : `Tidak ada model yang cocok dengan "${query}".`}
+                {options.length === 0
+                  ? t('Belum ada daftar model.', 'No models available.')
+                  : t(`Tidak ada model yang cocok dengan "${query}".`, `No models matched "${query}".`)}
               </li>
             ) : (
               filtered.map((m) => {
@@ -227,7 +222,7 @@ function ModelPicker({
             {manual ? (
               <div className="space-y-1.5">
                 <label htmlFor={`manual-${label}`} className="block text-[11px] font-medium text-ink-2">
-                  ID model manual
+                  {t('ID model manual', 'Manual model ID')}
                 </label>
                 <div className="flex gap-1.5">
                   <input
@@ -240,11 +235,11 @@ function ModelPicker({
                         commitManual();
                       }
                     }}
-                    placeholder="gpt-4o-mini atau deepseek-chat"
+                    placeholder="gpt-4o-mini / deepseek-chat"
                     className="min-h-9 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-2.5 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:border-accent"
                   />
                   <Button size="sm" variant="secondary" onClick={commitManual} disabled={!draft.trim()}>
-                    Pakai
+                    {t('Pakai', 'Use')}
                   </Button>
                 </div>
                 {options.length > 0 && (
@@ -253,7 +248,7 @@ function ModelPicker({
                     onClick={() => setManual(false)}
                     className="cursor-pointer text-[11px] font-medium text-accent-ink underline underline-offset-2"
                   >
-                    Kembali ke daftar
+                    {t('Kembali ke daftar', 'Back to list')}
                   </button>
                 )}
               </div>
@@ -266,7 +261,7 @@ function ModelPicker({
                 }}
                 className="cursor-pointer text-[11px] font-medium text-accent-ink underline underline-offset-2"
               >
-                Model tidak ada di daftar? Isi ID manual
+                {t('Model tidak ada di daftar? Isi ID manual', 'Model not listed? Enter ID manually')}
               </button>
             )}
           </div>
@@ -287,13 +282,21 @@ function EffortSelect({
   label: string;
   busy?: boolean;
 }) {
+  const { t } = useLocale();
+  const options: { value: ReasoningEffort | null; label: string; short: string; hint: string }[] = [
+    { value: null, label: 'Default', short: 'def', hint: t('Ikut penyedia', 'Provider default') },
+    { value: 'none', label: 'Off', short: 'off', hint: t('Tanpa penalaran', 'No reasoning') },
+    { value: 'low', label: 'Low', short: 'low', hint: t('Cepat, dangkal', 'Fast, light') },
+    { value: 'medium', label: 'Medium', short: 'med', hint: t('Seimbang', 'Balanced') },
+    { value: 'high', label: 'High', short: 'high', hint: t('Lambat, teliti', 'Slower, deeper') },
+  ];
   return (
     <div
       role="group"
       aria-label={`Reasoning effort ${label}`}
       className="inline-flex flex-wrap items-center rounded-lg border border-line/70 bg-sidebar/80 p-0.5"
     >
-      {EFFORT_OPTIONS.map((o) => {
+      {options.map((o) => {
         const active = (value ?? null) === o.value;
         return (
           <button
@@ -805,10 +808,10 @@ export default function ModelsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-7 sm:px-6 sm:py-9 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-t-2 border-accent pt-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+            <h1 className="text-[clamp(1.5rem,2.4vw,2.05rem)] font-medium tracking-[-0.03em] text-ink">
               {t('Pengaturan Model', 'Model Settings')}
             </h1>
             {isOwner && <Badge tone="live">Admin</Badge>}
@@ -822,7 +825,7 @@ export default function ModelsPage() {
         </div>
         <Link
           href="/studio"
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+          className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           {t('Kembali ke Studio', 'Back to Studio')}
@@ -932,7 +935,7 @@ export default function ModelsPage() {
         {activeMode === 'managed' && (
           <div className="space-y-5">
             {/* Active Managed model selector (visible to all users) */}
-            <div className="rounded-xl border border-line bg-surface p-5 shadow-panel sm:p-6 space-y-5">
+            <div className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-5">
               {managed?.enabled ? (
                 <>
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -961,9 +964,11 @@ export default function ModelsPage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line/80 pt-4">
                     <div className="space-y-1.5">
-                      <span className="block text-xs font-medium text-ink-2">Model aktif</span>
+                      <span className="block text-xs font-medium text-ink-2">
+                        {t('Model aktif', 'Active model')}
+                      </span>
                       <ModelPicker
-                        label="Model bawaan"
+                        label={t('Model bawaan', 'Managed model')}
                         value={managedModel}
                         options={managed.models}
                         allowManual={false}
@@ -974,7 +979,7 @@ export default function ModelsPage() {
                     <div className="space-y-1.5">
                       <span className="block text-xs font-medium text-ink-2">Reasoning effort</span>
                       <EffortSelect
-                        label="Model bawaan"
+                        label={t('Model bawaan', 'Managed model')}
                         value={managedEffort}
                         onChange={(next) => applyManagedChange(managedModel, next)}
                       />
@@ -982,20 +987,31 @@ export default function ModelsPage() {
                   </div>
 
                   <p className="text-xs text-ink-3">
-                    Model juga bisa diganti cepat lewat dropdown di kanan atas bilah navigasi.
+                    {t(
+                      'Model juga bisa diganti cepat lewat dropdown di kanan atas bilah navigasi.',
+                      'You can also switch models quickly from the dropdown at the top right navigation bar.',
+                    )}
                   </p>
                 </>
               ) : (
                 <div className="space-y-3 py-2">
-                  <h2 className="text-base font-semibold text-ink">Model bawaan belum dikonfigurasi</h2>
+                  <h2 className="text-base font-semibold text-ink">
+                    {t('Model bawaan belum dikonfigurasi', 'Managed models not configured yet')}
+                  </h2>
                   <p className="max-w-xl text-sm leading-relaxed text-ink-2">
                     {isOwner
-                      ? 'Tambahkan koneksi OpenAI-Compatible di bagian Admin di bawah agar seluruh pengguna bisa langsung memakai model bawaan Rencang-Rancang.'
-                      : 'Admin belum menyiapkan model bawaan di server ini. Gunakan tab API Key Sendiri (BYOK) untuk mulai memakai kunci milikmu.'}
+                      ? t(
+                          'Tambahkan koneksi OpenAI-Compatible di bagian Admin di bawah agar seluruh pengguna bisa langsung memakai model bawaan Rencang-Rancang.',
+                          'Add an OpenAI-compatible connection in the Admin section below so all users can immediately use Managed Rencang-Rancang models.',
+                        )
+                      : t(
+                          'Admin belum menyiapkan model bawaan di server ini. Gunakan tab API Key Sendiri (BYOK) untuk mulai memakai kunci milikmu.',
+                          'The server admin has not configured managed models yet. Use the Own API Key (BYOK) tab to connect your own key.',
+                        )}
                   </p>
                   {!isOwner && (
                     <Button variant="primary" size="sm" onClick={() => setActiveMode('byok')}>
-                      Atur BYOK untuk sesi ini
+                      {t('Atur BYOK untuk sesi ini', 'Set up BYOK for this session')}
                     </Button>
                   )}
                 </div>
@@ -1004,17 +1020,20 @@ export default function ModelsPage() {
 
             {/* Admin-only management panel for Managed Rencang-Rancang connections */}
             {isOwner && (
-              <div className="rounded-xl border border-line bg-surface p-5 shadow-panel sm:p-6 space-y-5">
+              <div className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <h2 className="text-base font-semibold text-ink">
-                        Kelola koneksi bawaan (Admin)
+                        {t('Kelola koneksi bawaan (Admin)', 'Manage default connections (Admin)')}
                       </h2>
-                      <Badge tone="live">Khusus admin</Badge>
+                      <Badge tone="live">{t('Khusus admin', 'Admin only')}</Badge>
                     </div>
                     <p className="text-xs leading-relaxed text-ink-2">
-                      Koneksi yang kamu simpan di sini terenkripsi di server dan otomatis menjadi daftar model Bawaan Rencang-Rancang untuk seluruh pengguna. Pengguna lain tidak dapat melihat atau mengubah bagian ini.
+                      {t(
+                        'Koneksi yang kamu simpan di sini terenkripsi di server dan otomatis menjadi daftar model Bawaan Rencang-Rancang untuk seluruh pengguna. Pengguna lain tidak dapat melihat atau mengubah bagian ini.',
+                        'Connections saved here are encrypted on the server and automatically populate Managed Rencang-Rancang models for all users. Regular users cannot view or modify this section.',
+                      )}
                     </p>
                   </div>
                   <Button
@@ -1023,7 +1042,7 @@ export default function ModelsPage() {
                     onClick={() => setAdminAddOpen((v) => !v)}
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                    {adminAddOpen ? 'Tutup form' : 'Tambah koneksi'}
+                    {adminAddOpen ? t('Tutup form', 'Close form') : t('Tambah koneksi', 'Add connection')}
                   </Button>
                 </div>
 
@@ -1349,17 +1368,20 @@ export default function ModelsPage() {
                   >
                     <div className="space-y-1">
                       <h3 className="text-sm font-semibold text-ink">
-                        Tambah koneksi OpenAI-Compatible bawaan
+                        {t('Tambah koneksi OpenAI-Compatible bawaan', 'Add managed OpenAI-compatible connection')}
                       </h3>
                       <p className="text-xs text-ink-2">
-                        Langkah 1: isi Base URL dan API key lalu muat daftar model. Langkah 2: pilih model default dari dropdown lalu simpan.
+                        {t(
+                          'Langkah 1: isi Base URL dan API key lalu muat daftar model. Langkah 2: pilih model default dari dropdown lalu simpan.',
+                          'Step 1: enter Base URL and API key, then fetch models. Step 2: pick a default model from the dropdown and save.',
+                        )}
                       </p>
                     </div>
 
                     <div className="space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label htmlFor="admin-base-url" className="block text-xs font-medium text-ink-2">
-                          Base URL <span className="font-normal text-danger-ink">(wajib)</span>
+                          Base URL <span className="font-normal text-danger-ink">{t('(wajib)', '(required)')}</span>
                         </label>
                         <div className="flex flex-wrap items-center gap-1">
                           {URL_SHORTCUTS.map((s) => (
@@ -1395,7 +1417,7 @@ export default function ModelsPage() {
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="space-y-1.5">
                         <label htmlFor="admin-api-key" className="block text-xs font-medium text-ink-2">
-                          API Key <span className="font-normal text-danger-ink">(wajib)</span>
+                          API Key <span className="font-normal text-danger-ink">{t('(wajib)', '(required)')}</span>
                         </label>
                         <div className="flex gap-2">
                           <input
@@ -1413,7 +1435,7 @@ export default function ModelsPage() {
                           />
                           <Button
                             variant="secondary"
-                            aria-label={adminShowKey ? 'Sembunyikan kunci' : 'Tampilkan kunci'}
+                            aria-label={adminShowKey ? t('Sembunyikan kunci', 'Hide key') : t('Tampilkan kunci', 'Show key')}
                             aria-pressed={adminShowKey}
                             onClick={() => setAdminShowKey((v) => !v)}
                           >
@@ -1428,11 +1450,12 @@ export default function ModelsPage() {
 
                       <div className="space-y-1.5">
                         <label htmlFor="admin-label" className="block text-xs font-medium text-ink-2">
-                          Label koneksi <span className="font-normal text-ink-3">(opsional)</span>
+                          {t('Label koneksi', 'Connection label')}{' '}
+                          <span className="font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
                         </label>
                         <input
                           id="admin-label"
-                          placeholder="Contoh: Kenari Utama"
+                          placeholder={t('Contoh: Kenari Utama', 'e.g. Primary OpenAI')}
                           value={adminLabel}
                           onChange={(e) => setAdminLabel(e.target.value)}
                           className="min-h-11 w-full rounded-lg border border-line bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
@@ -1447,7 +1470,7 @@ export default function ModelsPage() {
                         disabled={!canTestAdmin || adminTesting}
                       >
                         <Plug className="h-4 w-4" aria-hidden="true" />
-                        {adminTesting ? 'Memuat daftar model...' : 'Muat daftar model'}
+                        {adminTesting ? t('Memuat daftar model...', 'Fetching models...') : t('Muat daftar model', 'Fetch models')}
                       </Button>
                       {adminFetchedModels.length === 0 && !adminManualInput && (
                         <button
@@ -1455,7 +1478,7 @@ export default function ModelsPage() {
                           onClick={() => setAdminManualInput(true)}
                           className="cursor-pointer text-xs text-ink-3 underline underline-offset-2 hover:text-ink"
                         >
-                          Penyedia tanpa daftar model? Isi ID manual
+                          {t('Penyedia tanpa daftar model? Isi ID manual', 'Provider has no model list? Enter ID manually')}
                         </button>
                       )}
                     </div>
@@ -1472,14 +1495,19 @@ export default function ModelsPage() {
                       >
                         {adminTest.ok ? (
                           <p className="font-medium">
-                            Koneksi berhasil
                             {adminTest.models && adminTest.models.length > 0
-                              ? `, ${adminTest.models.length} model siap dipilih di bawah.`
-                              : '. Penyedia tidak mengembalikan daftar model; isi ID model manual di bawah.'}
+                              ? t(
+                                  `Koneksi berhasil, ${adminTest.models.length} model siap dipilih di bawah.`,
+                                  `Connected, ${adminTest.models.length} models ready to pick below.`,
+                                )
+                              : t(
+                                  'Koneksi berhasil. Penyedia tidak mengembalikan daftar model; isi ID model manual di bawah.',
+                                  'Connected. Provider returned no model list; enter a manual model ID below.',
+                                )}
                           </p>
                         ) : (
                           <p>
-                            <span className="font-medium">Uji koneksi gagal: </span>
+                            <span className="font-medium">{t('Uji koneksi gagal: ', 'Connection test failed: ')}</span>
                             {adminTest.reason}
                           </p>
                         )}
@@ -1490,11 +1518,12 @@ export default function ModelsPage() {
                       <div className="grid gap-4 border-t border-line/70 pt-4 sm:grid-cols-2 sm:items-end">
                         <div className="space-y-1.5">
                           <label htmlFor="admin-model-id" className="block text-xs font-medium text-ink-2">
-                            Model default <span className="font-normal text-danger-ink">(wajib)</span>
+                            {t('Model default', 'Default model')}{' '}
+                            <span className="font-normal text-danger-ink">{t('(wajib)', '(required)')}</span>
                           </label>
                           {adminFetchedModels.length > 0 && !adminManualInput ? (
                             <ModelPicker
-                              label="Pilih model default bawaan"
+                              label={t('Pilih model default bawaan', 'Select default managed model')}
                               value={adminSelectedModel}
                               options={adminFetchedModels}
                               onSelect={setAdminSelectedModel}
@@ -1505,7 +1534,7 @@ export default function ModelsPage() {
                               id="admin-model-id"
                               value={adminSelectedModel}
                               onChange={(e) => setAdminSelectedModel(e.target.value)}
-                              placeholder="Contoh: deepseek-v4-1-flash"
+                              placeholder={t('Contoh: deepseek-v4-1-flash', 'e.g. deepseek-v4-1-flash')}
                               className="min-h-11 w-full rounded-lg border border-line bg-canvas px-3.5 py-2 font-mono text-sm text-ink placeholder:text-ink-3 focus:border-accent"
                             />
                           )}
@@ -1513,7 +1542,7 @@ export default function ModelsPage() {
 
                         <div className="space-y-1.5">
                           <span className="block text-xs font-medium text-ink-2">Reasoning effort</span>
-                          <EffortSelect label="Koneksi bawaan baru" value={adminEffort} onChange={setAdminEffort} />
+                          <EffortSelect label={t('Koneksi bawaan baru', 'New managed connection')} value={adminEffort} onChange={setAdminEffort} />
                         </div>
                       </div>
                     )}
@@ -1521,7 +1550,7 @@ export default function ModelsPage() {
                     <div className="flex flex-wrap items-center gap-2.5 border-t border-line/70 pt-4">
                       <Button type="submit" variant="primary" disabled={!canSaveAdmin || adminSaving}>
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                        {adminSaving ? 'Menyimpan...' : 'Simpan koneksi bawaan'}
+                        {adminSaving ? t('Menyimpan...', 'Saving...') : t('Simpan koneksi bawaan', 'Save managed connection')}
                       </Button>
                     </div>
                   </form>
@@ -1535,17 +1564,17 @@ export default function ModelsPage() {
         {activeMode === 'byok' && (
           <div className="space-y-5">
             {byokActive && (
-              <div className="rounded-xl border border-accent/35 bg-surface p-5 shadow-panel space-y-4">
+              <div className="rounded-xl border border-accent/35 bg-surface p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-[15px] font-semibold text-ink">{byokActive.label}</h2>
                       <Badge tone="live" dot>
-                        Aktif di sesi ini
+                        {t('Aktif di sesi ini', 'Active in this session')}
                       </Badge>
                     </div>
                     <p className="truncate font-mono text-[11.5px] text-ink-3">
-                      {byokActive.baseUrl} · {maskLast4(byokActive.apiKey)} · hanya di browser
+                      {byokActive.baseUrl} · {maskLast4(byokActive.apiKey)} · {t('hanya di browser', 'browser only')}
                     </p>
                   </div>
                   <Button
@@ -1555,26 +1584,29 @@ export default function ModelsPage() {
                     className="text-danger-ink hover:bg-danger-soft"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Hapus kunci sesi
+                    {t('Hapus kunci sesi', 'Clear session key')}
                   </Button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-line/80 pt-3.5">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <ModelPicker
-                      label="Model sesi BYOK"
+                      label={t('Model sesi BYOK', 'Session BYOK model')}
                       value={byokActive.modelId}
                       options={byokActive.models}
                       disabled={refreshingByok}
                       onSelect={(next) =>
-                        updateActiveByok({ modelId: next }, `Model sesi diubah ke ${next}`)
+                        updateActiveByok(
+                          { modelId: next },
+                          t(`Model sesi diubah ke ${next}`, `Session model switched to ${next}`),
+                        )
                       }
                     />
                     <Button
                       size="sm"
                       variant="ghost"
                       disabled={refreshingByok}
-                      aria-label="Segarkan daftar model sesi BYOK"
+                      aria-label={t('Segarkan daftar model sesi BYOK', 'Refresh BYOK session models')}
                       onClick={() => void refreshActiveByokModels()}
                     >
                       <RefreshCw
@@ -1582,7 +1614,7 @@ export default function ModelsPage() {
                         aria-hidden="true"
                       />
                       <span className="hidden sm:inline">
-                        {refreshingByok ? 'Mengambil...' : 'Segarkan'}
+                        {refreshingByok ? t('Mengambil...', 'Fetching...') : t('Segarkan', 'Refresh')}
                       </span>
                     </Button>
                   </div>
@@ -1590,10 +1622,13 @@ export default function ModelsPage() {
                   <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
                     <span className="text-[11.5px] font-medium text-ink-3">Reasoning</span>
                     <EffortSelect
-                      label="BYOK aktif"
+                      label={t('BYOK aktif', 'Active BYOK')}
                       value={byokActive.reasoningEffort}
                       onChange={(next) =>
-                        updateActiveByok({ reasoningEffort: next }, 'Reasoning effort sesi diperbarui')
+                        updateActiveByok(
+                          { reasoningEffort: next },
+                          t('Reasoning effort sesi diperbarui', 'Session reasoning effort updated'),
+                        )
                       }
                     />
                   </div>
@@ -1602,7 +1637,7 @@ export default function ModelsPage() {
             )}
 
             <form
-              className="rounded-xl border border-line bg-surface p-5 shadow-panel sm:p-6 space-y-5"
+              className="rounded-xl border border-line bg-surface p-5 sm:p-6 space-y-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (canActivateByok) activateByokSession();
@@ -1610,10 +1645,15 @@ export default function ModelsPage() {
             >
               <div className="space-y-1">
                 <h2 className="text-base font-semibold text-ink">
-                  {byokActive ? 'Ganti endpoint atau API key sesi' : 'Hubungkan endpoint OpenAI-Compatible'}
+                  {byokActive
+                    ? t('Ganti endpoint atau API key sesi', 'Change session endpoint or API key')
+                    : t('Hubungkan endpoint OpenAI-Compatible', 'Connect an OpenAI-compatible endpoint')}
                 </h2>
                 <p className="text-xs leading-relaxed text-ink-2">
-                  Satu jalur untuk OpenAI, Kenari, DeepSeek, OpenRouter, Ollama, atau endpoint kompatibel OpenAI lainnya.
+                  {t(
+                    'Satu jalur untuk OpenAI, Kenari, DeepSeek, OpenRouter, Ollama, atau endpoint kompatibel OpenAI lainnya.',
+                    'One flow for OpenAI, Kenari, DeepSeek, OpenRouter, Ollama, or any OpenAI-compatible endpoint.',
+                  )}
                 </p>
               </div>
 
@@ -1621,10 +1661,14 @@ export default function ModelsPage() {
               <div className="flex items-start gap-2.5 rounded-lg border border-ready/25 bg-ready-soft/60 px-3.5 py-3 text-xs leading-relaxed text-ink-2">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ready-ink" aria-hidden="true" />
                 <div>
-                  <p className="font-medium text-ink">Kunci hanya disimpan di sesi browser ini</p>
+                  <p className="font-medium text-ink">
+                    {t('Kunci hanya disimpan di sesi browser ini', 'Key is stored only in this browser session')}
+                  </p>
                   <p className="mt-0.5">
-                    API key disimpan di <code className="font-mono text-[11px] text-ink">sessionStorage</code> browser dan{' '}
-                    <strong className="text-ink">tidak pernah disimpan ke database server</strong>. Kunci dikirim lewat HTTPS hanya saat wawancara atau menulis dokumen, lalu terhapus otomatis saat tab ditutup atau kamu keluar. Disarankan memakai API key terpisah dengan batas biaya (spending limit).
+                    {t(
+                      'API key disimpan di sessionStorage browser dan tidak pernah disimpan ke database server. Kunci dikirim lewat HTTPS hanya saat wawancara atau menulis dokumen, lalu terhapus otomatis saat tab ditutup atau kamu keluar. Disarankan memakai API key terpisah dengan batas biaya (spending limit).',
+                      'Your API key stays in browser sessionStorage and is never saved to the server database. It is sent over HTTPS only during interviews or document generation, and cleared automatically when you close the tab or sign out. Using a separate key with a spending limit is recommended.',
+                    )}
                   </p>
                 </div>
               </div>
@@ -1636,14 +1680,14 @@ export default function ModelsPage() {
                     1
                   </span>
                   <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">
-                    Masukkan endpoint dan API key
+                    {t('Masukkan endpoint dan API key', 'Enter endpoint and API key')}
                   </span>
                 </div>
 
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label htmlFor="byok-base-url" className="block text-xs font-medium text-ink-2">
-                      Base URL <span className="font-normal text-danger-ink">(wajib)</span>
+                      Base URL <span className="font-normal text-danger-ink">{t('(wajib)', '(required)')}</span>
                     </label>
                     <div className="flex flex-wrap items-center gap-1">
                       {URL_SHORTCUTS.map((s) => (
@@ -1681,7 +1725,7 @@ export default function ModelsPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label htmlFor="byok-api-key" className="block text-xs font-medium text-ink-2">
-                      API Key <span className="font-normal text-danger-ink">(wajib)</span>
+                      API Key <span className="font-normal text-danger-ink">{t('(wajib)', '(required)')}</span>
                     </label>
                     <div className="flex gap-2">
                       <input
@@ -1699,7 +1743,7 @@ export default function ModelsPage() {
                       />
                       <Button
                         variant="secondary"
-                        aria-label={showKey ? 'Sembunyikan kunci' : 'Tampilkan kunci'}
+                        aria-label={showKey ? t('Sembunyikan kunci', 'Hide key') : t('Tampilkan kunci', 'Show key')}
                         aria-pressed={showKey}
                         onClick={() => setShowKey((v) => !v)}
                       >
@@ -1714,11 +1758,11 @@ export default function ModelsPage() {
 
                   <div className="space-y-1.5">
                     <label htmlFor="byok-label" className="block text-xs font-medium text-ink-2">
-                      Label <span className="font-normal text-ink-3">(opsional)</span>
+                      Label <span className="font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
                     </label>
                     <input
                       id="byok-label"
-                      placeholder="Contoh: OpenAI Pribadi atau Kenari"
+                      placeholder={t('Contoh: OpenAI Pribadi atau Kenari', 'e.g. Personal OpenAI or OpenRouter')}
                       value={label}
                       onChange={(e) => setLabel(e.target.value)}
                       className="min-h-11 w-full rounded-lg border border-line bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
@@ -1734,10 +1778,10 @@ export default function ModelsPage() {
                   >
                     <Plug className="h-4 w-4" aria-hidden="true" />
                     {testing
-                      ? 'Mengambil daftar model...'
+                      ? t('Mengambil daftar model...', 'Fetching models...')
                       : fetchedModels.length > 0
-                        ? 'Muat ulang daftar model'
-                        : 'Muat daftar model'}
+                        ? t('Muat ulang daftar model', 'Reload model list')
+                        : t('Muat daftar model', 'Fetch models')}
                   </Button>
                   {fetchedModels.length === 0 && !manualByokInput && (
                     <button
@@ -1745,7 +1789,7 @@ export default function ModelsPage() {
                       onClick={() => setManualByokInput(true)}
                       className="cursor-pointer text-xs text-ink-3 underline underline-offset-2 hover:text-ink"
                     >
-                      Penyedia tidak mendukung daftar model? Isi ID manual
+                      {t('Penyedia tidak mendukung daftar model? Isi ID manual', 'Provider has no model list? Enter ID manually')}
                     </button>
                   )}
                 </div>
@@ -1762,14 +1806,19 @@ export default function ModelsPage() {
                   >
                     {test.ok ? (
                       <p className="font-medium">
-                        Koneksi berhasil
                         {test.models && test.models.length > 0
-                          ? `, ${test.models.length} model siap dipilih di Langkah 2.`
-                          : '. Penyedia tidak mengembalikan daftar model; isi ID model manual di Langkah 2.'}
+                          ? t(
+                              `Koneksi berhasil, ${test.models.length} model siap dipilih di Langkah 2.`,
+                              `Connected, ${test.models.length} models ready to pick in Step 2.`,
+                            )
+                          : t(
+                              'Koneksi berhasil. Penyedia tidak mengembalikan daftar model; isi ID model manual di Langkah 2.',
+                              'Connected. Provider returned no model list; enter a manual model ID in Step 2.',
+                            )}
                       </p>
                     ) : (
                       <p>
-                        <span className="font-medium">Uji koneksi gagal: </span>
+                        <span className="font-medium">{t('Uji koneksi gagal: ', 'Connection test failed: ')}</span>
                         {test.reason}
                       </p>
                     )}
@@ -1784,7 +1833,7 @@ export default function ModelsPage() {
                     2
                   </span>
                   <span className="text-xs font-semibold uppercase tracking-wide text-ink-2">
-                    Pilih model dari daftar lalu aktifkan sesi
+                    {t('Pilih model dari daftar lalu aktifkan sesi', 'Pick a model and activate session')}
                   </span>
                 </div>
 
@@ -1793,12 +1842,12 @@ export default function ModelsPage() {
                     <div className="space-y-1.5">
                       <label htmlFor="byok-model-id" className="block text-xs font-medium text-ink-2">
                         {fetchedModels.length > 0 && !manualByokInput
-                          ? `Pilih model (${fetchedModels.length} tersedia)`
-                          : 'ID model manual'}
+                          ? t(`Pilih model (${fetchedModels.length} tersedia)`, `Select model (${fetchedModels.length} available)`)
+                          : t('ID model manual', 'Manual model ID')}
                       </label>
                       {fetchedModels.length > 0 && !manualByokInput ? (
                         <ModelPicker
-                          label="Pilih model sesi"
+                          label={t('Pilih model sesi', 'Select session model')}
                           value={selectedModel}
                           options={fetchedModels}
                           onSelect={setSelectedModel}
@@ -1809,7 +1858,7 @@ export default function ModelsPage() {
                           id="byok-model-id"
                           value={selectedModel}
                           onChange={(e) => setSelectedModel(e.target.value)}
-                          placeholder="Contoh: gpt-4o-mini atau deepseek-chat"
+                          placeholder={t('Contoh: gpt-4o-mini atau deepseek-chat', 'e.g. gpt-4o-mini or deepseek-chat')}
                           className="min-h-11 w-full rounded-lg border border-line bg-canvas/70 px-3.5 py-2 font-mono text-sm text-ink placeholder:text-ink-3 transition-colors hover:border-line-strong focus:border-accent"
                         />
                       )}
@@ -1817,19 +1866,22 @@ export default function ModelsPage() {
 
                     <div className="space-y-1.5">
                       <span className="block text-xs font-medium text-ink-2">Reasoning effort</span>
-                      <EffortSelect label="BYOK baru" value={effort} onChange={setEffort} />
+                      <EffortSelect label={t('BYOK baru', 'New BYOK')} value={effort} onChange={setEffort} />
                     </div>
                   </div>
                 ) : (
                   <p className="rounded-lg border border-dashed border-line bg-canvas/40 px-4 py-3 text-xs text-ink-3">
-                    Klik <strong className="font-medium text-ink-2">Muat daftar model</strong> di Langkah 1 untuk mengambil seluruh model dari API key kamu ke dalam dropdown pencarian.
+                    {t(
+                      'Klik Muat daftar model di Langkah 1 untuk mengambil seluruh model dari API key kamu ke dalam dropdown pencarian.',
+                      'Click Fetch models in Step 1 to load all models from your API key into a searchable dropdown.',
+                    )}
                   </p>
                 )}
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   <Button type="submit" variant="primary" disabled={!canActivateByok}>
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    Aktifkan untuk sesi ini
+                    {t('Aktifkan untuk sesi ini', 'Activate for this session')}
                   </Button>
                 </div>
               </div>

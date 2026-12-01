@@ -5,7 +5,7 @@ import { listDocuments } from '@/lib/db/repositories/documents';
 import { listTagsForProject, replaceProjectTags } from '@/lib/db/repositories/templates';
 import { ValidationError, NotFoundError } from '@/lib/errors';
 import { getPresetForUser } from '@/lib/db/repositories/credentials';
-import { PROJECT_PURPOSES } from '@/lib/db/enums';
+import { DATABASE_ENGINES, PROJECT_PURPOSES } from '@/lib/db/enums';
 
 
 const patchSchema = z.object({
@@ -13,6 +13,8 @@ const patchSchema = z.object({
   description: z.string().max(2000).nullable().optional(),
   /** Writes projects.purpose only — never touches document status or versions. */
   purpose: z.enum(PROJECT_PURPOSES).nullable().optional(),
+  /** Optional target database engine / ORM (v0.3.1). */
+  databaseEngine: z.enum(DATABASE_ENGINES).nullable().optional(),
   status: z.enum(['draft', 'interviewing', 'generating', 'ready', 'archived']).optional(),
   defaultPresetId: z.string().nullable().optional(),
   icon: z.string().max(64).nullable().optional(),

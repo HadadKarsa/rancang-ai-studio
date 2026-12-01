@@ -5,12 +5,27 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Code2, Copy, Eye, AlertTriangle } from 'lucide-react';
 import { useTheme } from '@/components/ui';
+import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { cn } from '@/lib/cn';
 
 let mermaidCounter = 0;
+let mermaidQueue: Promise<void> = Promise.resolve();
+
+function cleanupMermaidNodes(renderId: string, sandbox: HTMLElement | null) {
+  try {
+    sandbox?.remove();
+  } catch {
+    /* ignore */
+  }
+  if (typeof document !== 'undefined') {
+    document.getElementById(`d${renderId}`)?.remove();
+    document.getElementById(renderId)?.remove();
+  }
+}
 
 function MermaidBlock({ code }: { code: string }) {
   const { theme } = useTheme();
+  const { t } = useLocale();
   const [svg, setSvg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [showSource, setShowSource] = React.useState(false);
@@ -20,7 +35,11 @@ function MermaidBlock({ code }: { code: string }) {
   React.useEffect(() => {
     let alive = true;
     setError(null);
-    (async () => {
+    const renderId = `${idRef.current}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    const run = async () => {
+      if (!alive || typeof document === 'undefined') return;
+      let sandbox: HTMLDivElement | null = null;
       try {
         const mod = await import('mermaid');
         const mermaid = mod.default;
@@ -52,22 +71,40 @@ function MermaidBlock({ code }: { code: string }) {
                 },
         });
         if (!alive) return;
+
         await mermaid.parse(code.trim());
         if (!alive) return;
-        const renderId = `${idRef.current}-${Date.now()}`;
-        const { svg: rendered } = await mermaid.render(renderId, code.trim());
+
+        // Isolated offscreen sandbox so Mermaid v12 never leaves stray SVGs in document.body.
+        sandbox = document.createElement('div');
+        sandbox.setAttribute('aria-hidden', 'true');
+        sandbox.style.cssText =
+          'position:fixed;left:-99999px;top:-99999px;width:1200px;height:800px;overflow:hidden;opacity:0;visibility:hidden;pointer-events:none;';
+        document.body.appendChild(sandbox);
+
+        const { svg: rendered } = await mermaid.render(renderId, code.trim(), sandbox);
         if (alive) setSvg(rendered);
       } catch (e) {
         if (alive) {
           setSvg(null);
-          setError(e instanceof Error ? e.message : 'Sintaks diagram Mermaid tidak valid.');
+          setError(
+            e instanceof Error
+              ? e.message
+              : t('Sintaks diagram Mermaid tidak valid.', 'Invalid Mermaid diagram syntax.'),
+          );
         }
+      } finally {
+        cleanupMermaidNodes(renderId, sandbox);
       }
-    })();
+    };
+
+    mermaidQueue = mermaidQueue.then(run, run);
+
     return () => {
       alive = false;
+      cleanupMermaidNodes(renderId, null);
     };
-  }, [code, theme]);
+  }, [code, theme, t]);
 
   async function copySource() {
     try {
@@ -82,12 +119,12 @@ function MermaidBlock({ code }: { code: string }) {
   return (
     <div className="my-5 overflow-hidden rounded-xl border border-line bg-canvas">
       <div className="flex items-center justify-between gap-2 border-b border-line bg-sidebar px-3.5 py-2">
-        <span className="font-mono text-xs text-ink-2">Diagram Mermaid</span>
+        <span className="font-mono text-xs text-ink-2">{t('Diagram Mermaid', 'Mermaid Diagram')}</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setShowSource((v) => !v)}
-            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-ink-2 hover:text-ink"
+            className="inline-flex min-h-9 sm:min-h-7 items-center gap-1 rounded-md border border-line bg-surface px-2.5 sm:px-2 py-0.5 text-xs text-ink-2 hover:text-ink"
           >
             {showSource ? (
               <>
@@ -97,22 +134,22 @@ function MermaidBlock({ code }: { code: string }) {
             ) : (
               <>
                 <Code2 className="h-3 w-3" aria-hidden="true" />
-                <span>Kode</span>
+                <span>{t('Kode', 'Code')}</span>
               </>
             )}
           </button>
           <button
             type="button"
             onClick={() => void copySource()}
-            aria-label="Salin kode Mermaid"
-            className="inline-flex min-h-7 items-center gap-1 rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-ink-2 hover:text-ink"
+            aria-label={t('Salin kode Mermaid', 'Copy Mermaid code')}
+            className="inline-flex min-h-9 sm:min-h-7 items-center gap-1 rounded-md border border-line bg-surface px-2.5 sm:px-2 py-0.5 text-xs text-ink-2 hover:text-ink"
           >
             {copied ? (
               <Check className="h-3 w-3 text-ready-ink" aria-hidden="true" />
             ) : (
               <Copy className="h-3 w-3" aria-hidden="true" />
             )}
-            <span>{copied ? 'Disalin' : 'Salin'}</span>
+            <span>{copied ? t('Disalin', 'Copied') : t('Salin', 'Copy')}</span>
           </button>
         </div>
       </div>
@@ -125,7 +162,12 @@ function MermaidBlock({ code }: { code: string }) {
         <div className="space-y-3 p-4">
           <div className="flex items-start gap-2 rounded-lg border border-warn/35 bg-warn-soft px-3 py-2 text-xs text-warn">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Diagram tidak dapat dirender otomatis. Menampilkan kode sumber Mermaid.</span>
+            <span>
+              {t(
+                'Diagram tidak dapat dirender otomatis. Menampilkan kode sumber Mermaid.',
+                'Diagram could not be rendered automatically. Showing Mermaid source code.',
+              )}
+            </span>
           </div>
           <pre className="!my-0 overflow-x-auto rounded-lg border border-line bg-sidebar p-3 font-mono text-xs text-ink">
             <code>{code}</code>
@@ -137,7 +179,9 @@ function MermaidBlock({ code }: { code: string }) {
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
-        <div className="p-6 text-center font-mono text-xs text-ink-3">Merender diagram...</div>
+        <div className="p-6 text-center font-mono text-xs text-ink-3">
+          {t('Merender diagram...', 'Rendering diagram...')}
+        </div>
       )}
     </div>
   );
@@ -150,6 +194,7 @@ function CopyablePre({
   children: React.ReactNode;
   rawText: string;
 }) {
+  const { t } = useLocale();
   const [copied, setCopied] = React.useState(false);
   async function handleCopy() {
     try {
@@ -165,17 +210,17 @@ function CopyablePre({
       <button
         type="button"
         onClick={() => void handleCopy()}
-        aria-label="Salin blok kode"
-        className="absolute right-2.5 top-2.5 inline-flex h-7 items-center gap-1 rounded-md border border-line bg-surface/90 px-2 text-[11px] font-medium text-ink-2 opacity-80 transition-opacity hover:opacity-100 hover:text-ink"
+        aria-label={t('Salin blok kode', 'Copy code block')}
+        className="absolute right-2 top-2 inline-flex min-h-8 items-center gap-1 rounded-md border border-line bg-surface/95 px-2.5 text-[11px] font-medium text-ink-2 opacity-90 transition-opacity hover:opacity-100 hover:text-ink"
       >
         {copied ? (
           <Check className="h-3 w-3 text-ready-ink" aria-hidden="true" />
         ) : (
           <Copy className="h-3 w-3" aria-hidden="true" />
         )}
-        <span>{copied ? 'Disalin' : 'Salin'}</span>
+        <span>{copied ? t('Disalin', 'Copied') : t('Salin', 'Copy')}</span>
       </button>
-      <pre className="!my-0">{children}</pre>
+      <pre className="!my-0 !pt-11 sm:!pt-4">{children}</pre>
     </div>
   );
 }
@@ -189,6 +234,7 @@ export function MarkdownRenderer({
   className?: string;
   streaming?: boolean;
 }) {
+  const { t } = useLocale();
   return (
     <div className={cn('prose-fresh', className)}>
       <ReactMarkdown
@@ -204,7 +250,10 @@ export function MarkdownRenderer({
                   return (
                     <div className="my-4 overflow-hidden rounded-xl border border-line bg-canvas">
                       <div className="border-b border-line bg-sidebar px-3.5 py-2 font-mono text-xs text-ink-3">
-                        Diagram Mermaid (dirender setelah dokumen selesai)
+                        {t(
+                          'Diagram Mermaid (dirender setelah dokumen selesai)',
+                          'Mermaid Diagram (rendered once document finishes)',
+                        )}
                       </div>
                       <pre className="!my-0 !rounded-none !border-0 overflow-x-auto p-4 font-mono text-xs text-ink-2">
                         <code>{raw}</code>

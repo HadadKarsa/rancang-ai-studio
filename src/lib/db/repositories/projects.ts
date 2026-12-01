@@ -1,6 +1,6 @@
 import { execute, query, queryOne, transaction } from '../client';
 import { mapProject, type Project, type ProjectRow } from '../types';
-import { DOCUMENT_TYPES, type DocumentType, type ProjectPurpose, type ProjectStatus } from '../enums';
+import { DOCUMENT_TYPES, type DatabaseEngine, type DocumentType, type ProjectPurpose, type ProjectStatus } from '../enums';
 import { newId, nowIso } from '@/lib/ids';
 
 export interface CreateProjectInput {
@@ -8,6 +8,7 @@ export interface CreateProjectInput {
   name: string;
   description?: string | null;
   purpose?: ProjectPurpose | null;
+  databaseEngine?: DatabaseEngine | null;
   templateId?: string | null;
   defaultPresetId?: string | null;
   accentColor?: string;
@@ -41,9 +42,9 @@ export async function createProjectWithScaffold(input: CreateProjectInput): Prom
 
   await transaction(async (tx) => {
     tx.run(
-      `INSERT INTO projects (id, user_id, template_id, default_preset_id, name, slug, description, status, purpose, icon, accent_color, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`,
-      [id, input.userId, input.templateId ?? null, input.defaultPresetId ?? null, input.name, slug, input.description ?? null, input.purpose ?? null, input.icon ?? null, input.accentColor ?? '#6366f1', now, now],
+      `INSERT INTO projects (id, user_id, template_id, default_preset_id, name, slug, description, status, purpose, database_engine, icon, accent_color, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
+      [id, input.userId, input.templateId ?? null, input.defaultPresetId ?? null, input.name, slug, input.description ?? null, input.purpose ?? null, input.databaseEngine ?? null, input.icon ?? null, input.accentColor ?? '#6366f1', now, now],
     );
     DOCUMENT_TYPES.forEach((type, index) => {
       const docId = newId('doc');
@@ -231,6 +232,7 @@ export interface UpdateProjectPatch {
    * interview turn, generation or export, never retroactively.
    */
   purpose?: ProjectPurpose | null;
+  databaseEngine?: DatabaseEngine | null;
   status?: ProjectStatus;
   defaultPresetId?: string | null;
   icon?: string | null;
@@ -246,6 +248,7 @@ export async function updateProject(id: string, userId: string, patch: UpdatePro
   if (patch.name !== undefined) { sets.push('name = ?'); params.push(patch.name); }
   if (patch.description !== undefined) { sets.push('description = ?'); params.push(patch.description); }
   if (patch.purpose !== undefined) { sets.push('purpose = ?'); params.push(patch.purpose); }
+  if (patch.databaseEngine !== undefined) { sets.push('database_engine = ?'); params.push(patch.databaseEngine); }
   if (patch.status !== undefined) { sets.push('status = ?'); params.push(patch.status); }
   if (patch.defaultPresetId !== undefined) { sets.push('default_preset_id = ?'); params.push(patch.defaultPresetId); }
   if (patch.icon !== undefined) { sets.push('icon = ?'); params.push(patch.icon); }

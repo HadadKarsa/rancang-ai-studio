@@ -12,6 +12,7 @@ import {
 } from '@/lib/db/repositories/documents';
 import { DocumentLockedError, DocumentNotFoundError, NotFoundError, ValidationError } from '@/lib/errors';
 import { isDocumentType } from '@/lib/documents/types';
+import { markDownstreamStale } from '@/lib/services/upstreamContext';
 
 
 /** GET — version history for a document. */
@@ -80,6 +81,7 @@ export const POST = withRoute(async (ctx) => {
     createdByUserId: ctx.session.user.id,
   });
   await setDocumentStatus(doc.id, 'ready');
+  await markDownstreamStale(projectId, type);
 
   const [updatedDoc, versions] = await Promise.all([
     getDocumentByType(projectId, type),

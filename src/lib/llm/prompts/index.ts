@@ -1,5 +1,5 @@
 import type { DocumentType } from '@/lib/documents/types';
-import type { ProjectPurpose } from '@/lib/db/enums';
+import type { DatabaseEngine, ProjectPurpose } from '@/lib/db/enums';
 
 /**
  * Prompt templates (T-303). Each builder returns { system, prompt }.
@@ -11,9 +11,13 @@ export interface GenerationInput {
   projectDescription: string | null;
   /** Optional (v0.2.3). Null/undefined emits nothing extra — v0.2.2 behaviour. */
   projectPurpose?: ProjectPurpose | null;
+  /** Optional target database engine or ORM (v0.3.1). */
+  databaseEngine?: DatabaseEngine | null;
   interviewTranscript: { role: 'assistant' | 'user' | 'system'; content: string }[];
   baselineAssumptions: string[];
   injectedAssets: { name: string; content: string }[];
+  /** Already-generated upstream specification documents in canonical order (v0.3.1). */
+  upstreamDocuments?: { type: DocumentType; label: string; content: string }[];
   /** Regeneration only. */
   currentContent?: string;
   userInstruction?: string;
@@ -96,21 +100,65 @@ function purposeBlock(purpose: ProjectPurpose | null | undefined): string {
   return `\nTARGET PURPOSE: ${directive.label}\n${directive.writingEmphasis}\n`;
 }
 
+export const DATABASE_ENGINE_DIRECTIVE: Record<
+  DatabaseEngine,
+  { label: string; specGuidance: string }
+> = {
+  postgresql: {
+    label: 'PostgreSQL',
+    specGuidance:
+      'Target PostgreSQL (15+). Use idiomatic PostgreSQL DDL (UUID/BIGINT, TIMESTAMPTZ, JSONB, CHECK/EXCLUDE constraints, partial/GIN indexes, and PostgreSQL SQL migrations). Keep Architecture, Database, API, Tasks, and Memory aligned to PostgreSQL.',
+  },
+  mysql: {
+    label: 'MySQL',
+    specGuidance:
+      'Target MySQL 8+ (InnoDB, utf8mb4). Use idiomatic MySQL DDL (BIGINT UNSIGNED or CHAR(36) UUID, DATETIME/TIMESTAMP, JSON, composite indexes, foreign keys, and MySQL-compatible SQL migrations). Avoid PostgreSQL-only features like EXCLUDE USING gist or JSONB.',
+  },
+  sqlite: {
+    label: 'SQLite',
+    specGuidance:
+      'Target SQLite / libSQL. Use idiomatic SQLite DDL (TEXT, INTEGER, REAL, CHECK constraints, PRAGMA foreign_keys = ON, WAL mode considerations, and SQLite-compatible migrations). Avoid PostgreSQL/MySQL-only syntax.',
+  },
+  prisma: {
+    label: 'Prisma ORM',
+    specGuidance:
+      'Target Prisma ORM. Define the canonical data model in valid `schema.prisma` blocks (models, enums, @id, @unique, @relation, @@index, @@unique) alongside the Mermaid ERD and Prisma Migrate workflow. State the underlying relational provider clearly and keep all other documents aligned to Prisma model/field names.',
+  },
+};
+
+function databaseEngineBlock(engine: DatabaseEngine | null | undefined): string {
+  if (!engine) return '';
+  const directive = DATABASE_ENGINE_DIRECTIVE[engine];
+  return `\nTARGET DATABASE ENGINE: ${directive.label}\n${directive.specGuidance}\n`;
+}
+
+function upstreamDocsBlock(docs: GenerationInput['upstreamDocuments']): string {
+  if (!docs || docs.length === 0) return '';
+  const body = docs.map((d) => `### ${d.label}\n${d.content}`).join('\n\n---\n\n');
+  return `\nLOCKED UPSTREAM SPECIFICATIONS (CANONICAL CONTRACT - DO NOT CONTRADICT):
+The documents below are ALREADY LOCKED for this project. You MUST treat them as canonical truth:
+- Reuse the EXACT entity names, table/model names, column names, status enums, API routes, error codes, and v1 scope boundaries defined below.
+- NEVER rename, drop, invent conflicting alternatives, or contradict decisions established in upstream documents.
+- If an upstream document leaves a minor detail undecided, follow the Founder interview and note it under Open Questions rather than contradicting locked specs.
+
+${body}\n`;
+}
+
 function contextBlock(input: GenerationInput): string {
   return `PROJECT: ${input.projectName}
 ${input.projectDescription ? `DESCRIPTION: ${input.projectDescription}` : ''}
-${purposeBlock(input.projectPurpose)}
+${purposeBlock(input.projectPurpose)}${databaseEngineBlock(input.databaseEngine)}
 BASELINE ASSUMPTIONS:
 ${input.baselineAssumptions.length > 0 ? input.baselineAssumptions.map((a) => `- ${a}`).join('\n') : '(none)'}
 
 INTERVIEW TRANSCRIPT:
 ${transcriptBlock(input.interviewTranscript, Boolean(input.projectDescription?.trim()))}
-
+${upstreamDocsBlock(input.upstreamDocuments)}
 INJECTED CONTEXT (user assets):
 ${assetsBlock(input.injectedAssets)}`;
 }
 
-const SYSTEM = `${HUMANIZE_PREAMBLE}\nYou are producing one document of a product spec suite. Stay in scope of the document you are asked for.`;
+const SYSTEM = `${HUMANIZE_PREAMBLE}\nYou are producing one document of a connected product specification suite. Stay strictly in scope of the document requested and strictly consistent with all locked upstream specification documents.`;
 
 // ── per-document builders ────────────────────────────────────────────────────
 
@@ -127,27 +175,38 @@ Write the System Architecture document. Sections: Architectural pattern and why;
 }
 
 function databasePrompt(input: GenerationInput): string {
+  const engineInstruction =
+    input.databaseEngine === 'prisma'
+      ? 'Use Prisma ORM (`schema.prisma` models, enums, relations, indexes) plus Prisma Migrate workflow.'
+      : input.databaseEngine === 'sqlite'
+        ? 'Use idiomatic SQLite DDL (TEXT/INTEGER/REAL, CHECK constraints, foreign keys, WAL mode).'
+        : input.databaseEngine === 'mysql'
+          ? 'Use idiomatic MySQL 8+ DDL (InnoDB, utf8mb4, composite indexes, foreign keys).'
+          : input.databaseEngine === 'postgresql'
+            ? 'Use idiomatic PostgreSQL DDL (TIMESTAMPTZ, JSONB, CHECK/EXCLUDE constraints, indexes).'
+            : 'Use portable SQL (or justify your chosen relational engine cleanly).';
+
   return `${contextBlock(input)}
 
-Write the Database Schema document. Sections: Engine choice and justification; ERD (Mermaid erDiagram); Table definitions with columns, types, constraints; Indexing strategy; Migration approach. Use portable SQL (no SQLite-only features).`;
+Write the Database Schema document. Sections: Engine choice and justification; ERD (Mermaid erDiagram); Table/Model definitions with columns, types, constraints; Indexing strategy; Migration approach. ${engineInstruction} Every table, status enum, and business rule MUST match the locked PRD and Architecture.`;
 }
 
 function apiPrompt(input: GenerationInput): string {
   return `${contextBlock(input)}
 
-Write the API Contracts document. Sections: API style and versioning; Authentication; Error envelope with codes; Every endpoint with method, path, request, response, errors; Pagination and rate limiting. Use fenced json code blocks for payloads.`;
+Write the API Contracts document. Sections: API style and versioning; Authentication; Error envelope with codes; Every endpoint with method, path, request, response, errors; Pagination and rate limiting. Use fenced json code blocks for payloads. Every entity, field name, status enum, and feature MUST strictly match the locked PRD, Architecture, and Database Schema.`;
 }
 
 function tasksPrompt(input: GenerationInput): string {
   return `${contextBlock(input)}
 
-Write the Task Checklist document. Phases 0–8, sequential; each phase lists tasks with a one-line acceptance criterion. Mark dependencies between tasks explicitly. No task longer than one agent turn.`;
+Write the Task Checklist document. Phases 0-8, sequential; each phase lists tasks with a one-line acceptance criterion. Mark dependencies between tasks explicitly. No task longer than one agent turn. Reference the EXACT table/model names from 03_Database and EXACT endpoint paths from 04_API_Contracts.`;
 }
 
 function memoryPrompt(input: GenerationInput): string {
   return `${contextBlock(input)}
 
-Write the Project Memory document: the context pack a future AI agent (or a new engineer) reads first. Sections: What this product is in two sentences; Decisions made and why (dated); Vocabulary and naming conventions; Things that must not change; Known gaps and next steps. Dense, factual, no prose padding.`;
+Write the Project Memory document: the context pack a future AI agent (or a new engineer) reads first. Sections: What this product is in two sentences; Decisions made and why (dated); Vocabulary and canonical naming conventions (exact table, enum, and endpoint names from 01_PRD through 05_Task_Checklist); Things that must not change; Known gaps and next steps. Dense, factual, zero contradictions with upstream specs, no prose padding.`;
 }
 
 function wireframePrompt(input: GenerationInput): string {
@@ -194,6 +253,7 @@ export function buildInterviewPrompt(input: {
   projectName: string;
   projectDescription?: string | null;
   projectPurpose?: ProjectPurpose | null;
+  databaseEngine?: DatabaseEngine | null;
   baselineAssumptions: string[];
   transcript: GenerationInput['interviewTranscript'];
   questionIndex: number;
@@ -204,6 +264,9 @@ export function buildInterviewPrompt(input: {
   const purposeGuidance = purpose
     ? `\nPURPOSE GUIDANCE (${purpose.label}):\nFocus your questions on ${purpose.interviewFocus}.`
     : '';
+  const dbGuidance = input.databaseEngine
+    ? `\nDATABASE STACK ALREADY CHOSEN: ${DATABASE_ENGINE_DIRECTIVE[input.databaseEngine].label}. Do not ask which database engine to use; align technical follow-ups to this choice.`
+    : '';
   const langGuidance =
     input.outputLanguage === 'en'
       ? '\nLANGUAGE: Ask the question and write suggestions in clear, natural English.'
@@ -213,10 +276,10 @@ export function buildInterviewPrompt(input: {
 
   return {
     system: `You run a warm, sharp product interview. One question at a time. Adaptive: aim for ${input.maxQuestions} questions total (never more), wrap up early when you have enough.
-You speak like a thoughtful human collaborator, without corporate filler or restating answers verbatim.${purposeGuidance}${langGuidance}
+You speak like a thoughtful human collaborator, without corporate filler or restating answers verbatim.${purposeGuidance}${dbGuidance}${langGuidance}
 Every reply is STRICT JSON, no markdown fence:
 {"question": "...", "suggestions": ["...", "..."], "isComplete": false, "reasoning": "one line, why you ask this"}
-"suggestions" holds 2-3 short candidate answers the user might tap. Set "isComplete": true only when the picture is genuinely enough to spec the product.`,
+"suggestions" holds 2-3 short candidate answers the user might tap. If you are asking a question (even the final question), keep "isComplete": false so the user can reply. Set "isComplete": true ONLY when you have no more questions to ask: write a brief closing confirmation in "question" and return "suggestions": [].`,
     prompt: `PROJECT: ${input.projectName}
 ${input.projectDescription?.trim() ? `DESCRIPTION: ${input.projectDescription.trim()}\n` : ''}
 BASELINE ASSUMPTIONS:

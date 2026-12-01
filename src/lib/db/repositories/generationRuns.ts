@@ -70,6 +70,15 @@ export async function findActiveRunForDocument(documentId: string): Promise<Gene
   return row ? mapGenerationRun(row) : null;
 }
 
+/** Latest failed run for a document so the UI can explain why generation failed (e.g. OUTPUT_TRUNCATED). */
+export async function getLatestFailedRunForDocument(documentId: string): Promise<GenerationRun | null> {
+  const row = await queryOne<GenerationRunRow>(
+    "SELECT * FROM generation_runs WHERE document_id = ? AND status = 'failed' ORDER BY created_at DESC LIMIT 1",
+    [documentId],
+  );
+  return row ? mapGenerationRun(row) : null;
+}
+
 /** Cleanup sweep: runs stuck in queued/streaming past the TTL are marked aborted. */
 export async function sweepStaleRuns(olderThanMs: number): Promise<number> {
   const cutoff = new Date(Date.now() - olderThanMs).toISOString();

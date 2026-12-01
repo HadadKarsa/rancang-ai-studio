@@ -29,7 +29,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { MarkdownRenderer } from '@/components/workspace/MarkdownRenderer';
-import { useLocale } from '@/lib/i18n/LocaleProvider';
+import { useLocale, type Locale } from '@/lib/i18n/LocaleProvider';
 import { cn } from '@/lib/cn';
 
 interface LibraryItem {
@@ -44,20 +44,14 @@ interface LibraryItem {
   bytes: number;
 }
 
-const KIND_LABEL: Record<LibraryItem['kind'], string> = {
-  document: 'Dokumen',
-  export: 'Ekspor',
-  wireframe: 'Wireframe',
-};
-
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('id-ID', {
+function formatDate(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleDateString(locale === 'en' ? 'en-US' : 'id-ID', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -72,7 +66,16 @@ function KindIcon({ kind }: { kind: LibraryItem['kind'] }) {
 
 export default function LibraryPage() {
   const { toast } = useToast();
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
+
+  const kindLabel: Record<LibraryItem['kind'], string> = useMemo(
+    () => ({
+      document: t('Dokumen', 'Document'),
+      export: t('Ekspor', 'Export'),
+      wireframe: 'Wireframe',
+    }),
+    [t],
+  );
 
   const [items, setItems] = useState<LibraryItem[]>([]);
   const projectGroups = useMemo(() => {
@@ -126,11 +129,11 @@ export default function LibraryPage() {
         }
         setState('ready');
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Gagal memuat Library');
+        setError(e instanceof ApiError ? e.message : t('Gagal memuat Library', 'Failed to load Library'));
         setState('error');
       }
     },
-    [],
+    [t],
   );
 
   useEffect(() => {
@@ -174,7 +177,7 @@ export default function LibraryPage() {
           setPayload('');
           toast({
             tone: 'error',
-            title: 'Gagal memuat pratinjau artefak',
+            title: t('Gagal memuat pratinjau artefak', 'Failed to load artifact preview'),
             description: e instanceof ApiError ? e.message : undefined,
           });
         }
@@ -185,7 +188,7 @@ export default function LibraryPage() {
     return () => {
       alive = false;
     };
-  }, [selectedId, toast]);
+  }, [selectedId, toast, t]);
 
   async function removeItem(item: LibraryItem) {
     setRemoving(true);
@@ -201,11 +204,14 @@ export default function LibraryPage() {
         return next;
       });
       setConfirmItem(null);
-      toast({ tone: 'info', title: `"${item.title}" dihapus dari Library` });
+      toast({
+        tone: 'info',
+        title: t(`"${item.title}" dihapus dari Library`, `"${item.title}" removed from Library`),
+      });
     } catch (e) {
       toast({
         tone: 'error',
-        title: 'Gagal menghapus artefak',
+        title: t('Gagal menghapus artefak', 'Failed to remove artifact'),
         description: e instanceof ApiError ? e.message : undefined,
       });
     } finally {
@@ -217,16 +223,16 @@ export default function LibraryPage() {
     if (!payload) return;
     try {
       await navigator.clipboard.writeText(payload);
-      toast({ tone: 'success', title: 'Isi artefak disalin ke papan klip' });
+      toast({ tone: 'success', title: t('Isi artefak disalin ke papan klip', 'Artifact copied to clipboard') });
     } catch {
-      toast({ tone: 'error', title: 'Gagal menyalin ke papan klip' });
+      toast({ tone: 'error', title: t('Gagal menyalin ke papan klip', 'Failed to copy to clipboard') });
     }
   }
 
   function downloadPayload(item: LibraryItem) {
     if (!payload) return;
     const ext = item.kind === 'wireframe' ? 'html' : item.kind === 'export' ? 'txt' : 'md';
-    const slug = item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artefak';
+    const slug = item.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'artifact';
     const blob = new Blob([payload], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -237,11 +243,16 @@ export default function LibraryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8 space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Library</h1>
+    <div className="mx-auto max-w-7xl px-4 py-5 sm:px-8 sm:py-7 space-y-5 sm:space-y-6">
+      <header className="space-y-1.5 border-t-2 border-accent pt-3">
+        <h1 className="text-[clamp(1.6rem,2.5vw,2.15rem)] font-medium leading-tight tracking-[-0.03em] text-ink">
+          Library
+        </h1>
         <p className="text-sm text-ink-2">
-          Buka proyek untuk melihat dokumen dan ekspornya.
+          {t(
+            'Buka proyek untuk melihat dokumen dan ekspornya.',
+            'Open a project group to inspect saved documents and exports.',
+          )}
         </p>
       </header>
 
@@ -255,7 +266,7 @@ export default function LibraryPage() {
       )}
 
       {state === 'ready' && items.length === 0 && !q && !kind ? (
-        <div className="rounded-2xl border border-dashed border-line-strong bg-surface/60 px-6 py-12 text-center">
+        <div className="rounded-xl border border-dashed border-line-strong bg-surface/60 px-6 py-12 text-center">
           <BookMarked className="mx-auto h-7 w-7 text-ink-3" aria-hidden="true" />
           <h2 className="mt-3 text-base font-semibold text-ink">{t('Library masih kosong', 'Library is empty')}</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-ink-2">
@@ -267,7 +278,7 @@ export default function LibraryPage() {
           <div className="mt-5">
             <Link
               href="/studio"
-              className="inline-flex min-h-10 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
+              className="rr-btn inline-flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
             >
               {t('Buka Studio', 'Open Studio')}
             </Link>
@@ -277,9 +288,9 @@ export default function LibraryPage() {
         <div className="grid gap-5 lg:grid-cols-[340px_1fr] lg:items-start">
           {/* Master List Pane */}
           <section
-            aria-label="Daftar artefak tersimpan"
+            aria-label={t('Daftar artefak tersimpan', 'Saved artifacts list')}
             className={cn(
-              'rounded-2xl border border-line bg-surface shadow-panel overflow-hidden',
+              'rounded-xl border border-line bg-surface overflow-hidden',
               mobileDetailOpen && 'hidden lg:block',
             )}
           >
@@ -299,7 +310,11 @@ export default function LibraryPage() {
                 />
               </div>
 
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('Saring jenis artefak', 'Filter artifact kind')}>
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="group"
+                aria-label={t('Saring jenis artefak', 'Filter artifact kind')}
+              >
                 {(
                   [
                     ['', t('Semua', 'All')],
@@ -313,10 +328,10 @@ export default function LibraryPage() {
                     aria-pressed={kind === v}
                     onClick={() => setKind(v)}
                     className={cn(
-                      'min-h-8 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors',
+                      'min-h-11 sm:min-h-9 rounded-lg border px-3 py-1 text-xs font-medium transition-colors',
                       kind === v
                         ? 'border-ink bg-ink text-canvas'
-                        : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                        : 'border-line-strong bg-surface text-ink-2 hover:text-ink',
                     )}
                   >
                     {label}
@@ -333,59 +348,66 @@ export default function LibraryPage() {
               </div>
             ) : items.length === 0 ? (
               <p className="p-6 text-center text-sm text-ink-2">
-                Tidak ada artefak yang cocok dengan filter ini.
+                {t('Tidak ada artefak yang cocok dengan filter ini.', 'No artifacts match this filter.')}
               </p>
             ) : (
               <div className="max-h-[68vh] overflow-y-auto">
                 {projectGroups.map(([projectId, entries]) => (
-                  <details key={projectId ?? 'unassigned'} name="library-project"
-                    onToggle={event => {
+                  <details
+                    key={projectId ?? 'unassigned'}
+                    name="library-project"
+                    onToggle={(event) => {
                       if (event.currentTarget.open && selectedItem?.projectId !== projectId) setSelectedId(null);
                     }}
                   >
-                    <summary className="cursor-pointer border-b border-line px-4 py-4 text-sm font-semibold">{entries[0]?.projectName ?? 'Tanpa proyek'} <span className="ml-2 text-xs font-normal text-ink-2">{entries.length} item</span></summary>
+                    <summary className="cursor-pointer border-b border-line px-4 py-4 text-sm font-semibold">
+                      {entries[0]?.projectName ?? t('Tanpa proyek', 'Unassigned')}{' '}
+                      <span className="ml-2 text-xs font-normal text-ink-2">
+                        {entries.length} {t('item', entries.length === 1 ? 'item' : 'items')}
+                      </span>
+                    </summary>
                     <ul className="divide-y divide-line">
-                {entries.map((item) => {
-                  const active = item.id === selectedId;
-                  return (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        aria-current={active ? 'true' : undefined}
-                        onClick={() => {
-                          setSelectedId(item.id);
-                          setMobileDetailOpen(true);
-                        }}
-                        className={cn(
-                          'flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors',
-                          active ? 'bg-accent-soft/50' : 'hover:bg-subtle/60',
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
-                            active
-                              ? 'border-accent/30 bg-surface text-accent-ink'
-                              : 'border-line bg-canvas text-ink-3',
-                          )}
-                        >
-                          <KindIcon kind={item.kind} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium text-ink">{item.title}</p>
+                      {entries.map((item) => {
+                        const active = item.id === selectedId;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              aria-current={active ? 'true' : undefined}
+                              onClick={() => {
+                                setSelectedId(item.id);
+                                setMobileDetailOpen(true);
+                              }}
+                              className={cn(
+                                'flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors',
+                                active ? 'bg-accent-soft/50' : 'hover:bg-subtle/60',
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border',
+                                  active
+                                    ? 'border-accent/30 bg-surface text-accent-ink'
+                                    : 'border-line bg-canvas text-ink-3',
+                                )}
+                              >
+                                <KindIcon kind={item.kind} />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-ink">{item.title}</p>
 
-                          <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-ink-3">
-                            <span>{KIND_LABEL[item.kind]}</span>
-                            <span>·</span>
-                            <span>{formatBytes(item.bytes)}</span>
-                            <span>·</span>
-                            <span>{formatDate(item.createdAt)}</span>
-                          </div>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
+                                <div className="mt-1.5 flex items-center gap-2 font-mono text-[11px] text-ink-3">
+                                  <span>{kindLabel[item.kind]}</span>
+                                  <span>·</span>
+                                  <span>{formatBytes(item.bytes)}</span>
+                                  <span>·</span>
+                                  <span>{formatDate(item.createdAt, locale)}</span>
+                                </div>
+                              </div>
+                            </button>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </details>
                 ))}
@@ -394,12 +416,8 @@ export default function LibraryPage() {
 
             {nextCursor && (
               <div className="border-t border-line p-3 text-center">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void load(kind, q, nextCursor)}
-                >
-                  Muat lebih banyak
+                <Button size="sm" variant="ghost" onClick={() => void load(kind, q, nextCursor)}>
+                  {t('Muat lebih banyak', 'Load more')}
                 </Button>
               </div>
             )}
@@ -407,34 +425,33 @@ export default function LibraryPage() {
 
           {/* Detail Preview Pane */}
           <section
-            aria-label="Pratinjau artefak"
+            aria-label={t('Pratinjau artefak', 'Artifact preview')}
             className={cn(
-              'min-w-0 rounded-2xl border border-line bg-surface shadow-panel overflow-hidden lg:sticky lg:top-20',
+              'min-w-0 rounded-xl border border-line bg-surface overflow-hidden lg:sticky lg:top-20',
               !mobileDetailOpen && 'hidden lg:block',
             )}
           >
             {!selectedItem ? (
               <div className="p-10 text-center text-sm text-ink-3">
-                Buka proyek, lalu pilih dokumen untuk melihat isinya.
+                {t(
+                  'Buka proyek, lalu pilih dokumen untuk melihat isinya.',
+                  'Open a project group, then select a document to view its contents.',
+                )}
               </div>
             ) : (
               <>
-                <header className="border-b border-line bg-sidebar/40 px-5 py-4 space-y-3">
+                <header className="border-b border-line bg-sidebar/40 px-4 py-3.5 sm:px-5 sm:py-4 space-y-3">
                   <div className="flex items-center justify-between gap-2 lg:hidden">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setMobileDetailOpen(false)}
-                    >
+                    <Button size="sm" variant="ghost" onClick={() => setMobileDetailOpen(false)}>
                       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                      Kembali ke daftar
+                      {t('Kembali ke daftar', 'Back to list')}
                     </Button>
                   </div>
 
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="neutral">{KIND_LABEL[selectedItem.kind]}</Badge>
+                        <Badge tone="neutral">{kindLabel[selectedItem.kind]}</Badge>
                         {selectedItem.projectName && (
                           <span className="text-xs text-ink-2">{selectedItem.projectName}</span>
                         )}
@@ -443,7 +460,8 @@ export default function LibraryPage() {
                         {selectedItem.title}
                       </h2>
                       <p className="mt-0.5 font-mono text-xs text-ink-3">
-                        {formatBytes(selectedItem.bytes)} · Disimpan {formatDate(selectedItem.createdAt)}
+                        {formatBytes(selectedItem.bytes)} · {t('Disimpan', 'Saved')}{' '}
+                        {formatDate(selectedItem.createdAt, locale)}
                       </p>
                     </div>
 
@@ -455,7 +473,7 @@ export default function LibraryPage() {
                         onClick={() => void copyPayload()}
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                        Salin
+                        {t('Salin', 'Copy')}
                       </Button>
 
                       <Button
@@ -465,7 +483,7 @@ export default function LibraryPage() {
                         onClick={() => downloadPayload(selectedItem)}
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        Unduh
+                        {t('Unduh', 'Download')}
                       </Button>
 
                       {selectedItem.projectId && (
@@ -473,17 +491,17 @@ export default function LibraryPage() {
                           <a
                             href={`/api/v1/projects/${selectedItem.projectId}/export?format=zip`}
                             download
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-subtle"
+                            className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-subtle"
                           >
                             <FileArchive className="h-3.5 w-3.5" aria-hidden="true" />
-                            ZIP Proyek
+                            {t('ZIP Proyek', 'Project ZIP')}
                           </a>
                           <Link
                             href={`/projects/${selectedItem.projectId}`}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-subtle"
+                            className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-ink transition-colors hover:bg-subtle"
                           >
                             <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                            Proyek
+                            {t('Proyek', 'Project')}
                           </Link>
                         </>
                       )}
@@ -491,7 +509,7 @@ export default function LibraryPage() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Hapus ${selectedItem.title}`}
+                        aria-label={t(`Hapus ${selectedItem.title}`, `Delete ${selectedItem.title}`)}
                         className="text-danger-ink hover:bg-danger-soft"
                         onClick={() => setConfirmItem(selectedItem)}
                       >
@@ -501,9 +519,9 @@ export default function LibraryPage() {
                   </div>
                 </header>
 
-                <div className="max-h-[65vh] overflow-y-auto p-5 sm:p-6">
+                <div className="p-4 sm:p-6 lg:max-h-[65vh] lg:overflow-y-auto">
                   {loadingDetail ? (
-                    <p className="font-mono text-xs text-ink-3">Memuat pratinjau...</p>
+                    <p className="font-mono text-xs text-ink-3">{t('Memuat pratinjau...', 'Loading preview...')}</p>
                   ) : selectedItem.kind === 'wireframe' ? (
                     <div className="space-y-3">
                       <div className="flex justify-end">
@@ -515,12 +533,12 @@ export default function LibraryPage() {
                           {wireframeShowCode ? (
                             <>
                               <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                              Pratinjau HTML
+                              {t('Pratinjau HTML', 'HTML Preview')}
                             </>
                           ) : (
                             <>
                               <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-                              Lihat kode HTML
+                              {t('Lihat kode HTML', 'View HTML code')}
                             </>
                           )}
                         </Button>
@@ -531,7 +549,7 @@ export default function LibraryPage() {
                         </pre>
                       ) : (
                         <iframe
-                          title={`Pratinjau ${selectedItem.title}`}
+                          title={t(`Pratinjau ${selectedItem.title}`, `Preview ${selectedItem.title}`)}
                           sandbox="allow-scripts"
                           srcDoc={payload}
                           width={900}
@@ -554,22 +572,29 @@ export default function LibraryPage() {
       <Dialog open={Boolean(confirmItem)} onOpenChange={(o) => !o && !removing && setConfirmItem(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Hapus &ldquo;{confirmItem?.title}&rdquo; dari Library?</DialogTitle>
+            <DialogTitle>
+              {t(
+                `Hapus "${confirmItem?.title}" dari Library?`,
+                `Remove "${confirmItem?.title}" from Library?`,
+              )}
+            </DialogTitle>
             <DialogDescription>
-              Tindakan ini hanya menghapus salinan yang tersimpan di Library. Proyek, wawancara, dan
-              dokumen aslinya tetap utuh.
+              {t(
+                'Tindakan ini hanya menghapus salinan yang tersimpan di Library. Proyek, wawancara, dan dokumen aslinya tetap utuh.',
+                'This only deletes the saved copy in Library. The original project, interviews, and documents remain intact.',
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="ghost" disabled={removing} onClick={() => setConfirmItem(null)}>
-              Batal
+              {t('Batal', 'Cancel')}
             </Button>
             <Button
               variant="danger"
               disabled={removing}
               onClick={() => confirmItem && void removeItem(confirmItem)}
             >
-              {removing ? 'Menghapus...' : 'Hapus dari Library'}
+              {removing ? t('Menghapus...', 'Removing...') : t('Hapus dari Library', 'Remove from Library')}
             </Button>
           </DialogFooter>
         </DialogContent>

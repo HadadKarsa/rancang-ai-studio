@@ -36,9 +36,13 @@ export function RegisterForm({
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next: typeof errors = {};
-    if (name.trim().length === 0) next.name = 'Nama wajib diisi.';
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) next.email = 'Masukkan email yang valid.';
-    if (password.length < 8) next.password = 'Kata sandi minimal 8 karakter.';
+    if (name.trim().length === 0) next.name = t('Nama wajib diisi.', 'Full name is required.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      next.email = t('Masukkan email yang valid.', 'Enter a valid email address.');
+    }
+    if (password.length < 8) {
+      next.password = t('Kata sandi minimal 8 karakter.', 'Password must be at least 8 characters.');
+    }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -48,9 +52,13 @@ export function RegisterForm({
       window.location.assign(nextPath || '/studio');
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_TAKEN') {
-        setErrors({ email: 'Email ini sudah terdaftar. Silakan masuk.' });
+        setErrors({
+          email: t('Email ini sudah terdaftar. Silakan masuk.', 'This email is already registered. Please sign in.'),
+        });
       } else {
-        setErrors({ form: err instanceof ApiError ? err.message : 'Gagal membuat akun. Coba lagi.' });
+        setErrors({
+          form: err instanceof ApiError ? err.message : t('Gagal membuat akun. Coba lagi.', 'Failed to create account. Try again.'),
+        });
       }
       setBusy(false);
     }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from './dialog';
 import { useTheme } from './theme-provider';
+import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { api } from '@/lib/client/api';
 import { cn } from '@/lib/cn';
 
@@ -28,7 +29,7 @@ interface ProjectLite {
 
 interface CommandItem {
   id: string;
-  group: 'Navigasi' | 'Proyek' | 'Tampilan';
+  group: string;
   label: string;
   hint?: string;
   icon: React.ReactNode;
@@ -43,6 +44,7 @@ interface CommandPaletteProps {
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLocale();
   const [query, setQuery] = React.useState('');
   const [projects, setProjects] = React.useState<ProjectLite[]>([]);
   const [selectedIndex, setSelectedIndex] = React.useState(0);
@@ -90,52 +92,59 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   );
 
   const items = React.useMemo<CommandItem[]>(() => {
+    const navGroup = t('Navigasi', 'Navigation');
+    const appearanceGroup = t('Tampilan', 'Appearance');
+    const projectGroup = t('Proyek', 'Projects');
+
     const base: CommandItem[] = [
       {
         id: 'nav-new',
-        group: 'Navigasi',
-        label: 'Mulai proyek baru di Studio',
+        group: navGroup,
+        label: t('Mulai proyek baru di Studio', 'Start a new project in Studio'),
         hint: 'Quick-Start Composer',
         icon: <Plus className="h-4 w-4 text-accent-ink" aria-hidden="true" />,
         run: () => go('/studio?compose=1'),
       },
       {
         id: 'nav-studio',
-        group: 'Navigasi',
-        label: 'Buka Studio',
-        hint: 'Daftar proyek dan template',
+        group: navGroup,
+        label: t('Buka Studio', 'Open Studio'),
+        hint: t('Daftar proyek dan template', 'Projects and templates'),
         icon: <FolderKanban className="h-4 w-4" aria-hidden="true" />,
         run: () => go('/studio'),
       },
       {
         id: 'nav-library',
-        group: 'Navigasi',
-        label: 'Buka Library',
-        hint: 'Artefak dan ekspor tersimpan',
+        group: navGroup,
+        label: t('Buka Library', 'Open Library'),
+        hint: t('Artefak dan ekspor tersimpan', 'Saved artifacts and exports'),
         icon: <BookMarked className="h-4 w-4" aria-hidden="true" />,
         run: () => go('/library'),
       },
       {
         id: 'nav-models',
-        group: 'Navigasi',
-        label: 'Atur Models dan kredensial',
-        hint: 'Penyedia AI dan preset default',
+        group: navGroup,
+        label: t('Atur Models dan kredensial', 'Configure Models and credentials'),
+        hint: t('Penyedia AI dan model aktif', 'AI providers and active model'),
         icon: <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />,
         run: () => go('/models'),
       },
       {
         id: 'nav-docs',
-        group: 'Navigasi',
-        label: 'Baca Dokumentasi',
-        hint: 'Panduan penggunaan Rencang-Rancang',
+        group: navGroup,
+        label: t('Baca Dokumentasi', 'Read Documentation'),
+        hint: t('Panduan penggunaan Rencang-Rancang', 'How to use Rencang-Rancang'),
         icon: <BookOpen className="h-4 w-4" aria-hidden="true" />,
         run: () => go('/docs'),
       },
       {
         id: 'toggle-theme',
-        group: 'Tampilan',
-        label: theme === 'dark' ? 'Beralih ke mode terang' : 'Beralih ke mode gelap tenang',
-        hint: theme === 'dark' ? 'Warm white canvas' : 'Calm dark studio',
+        group: appearanceGroup,
+        label:
+          theme === 'dark'
+            ? t('Beralih ke mode terang', 'Switch to light mode')
+            : t('Beralih ke mode gelap tenang', 'Switch to calm dark mode'),
+        hint: theme === 'dark' ? 'Warm white canvas' : 'Deep Slate dark',
         icon:
           theme === 'dark' ? (
             <Sun className="h-4 w-4" aria-hidden="true" />
@@ -151,9 +160,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
     const projectItems: CommandItem[] = projects.map((p) => ({
       id: `proj-${p.id}`,
-      group: 'Proyek',
+      group: projectGroup,
       label: p.name,
-      hint: p.docsTotal ? `${p.docsReady ?? 0}/${p.docsTotal} dokumen` : p.status,
+      hint: p.docsTotal
+        ? t(`${p.docsReady ?? 0}/${p.docsTotal} dokumen`, `${p.docsReady ?? 0}/${p.docsTotal} docs`)
+        : p.status,
       icon: <FileText className="h-4 w-4" aria-hidden="true" />,
       run: () => go(`/projects/${p.id}`),
     }));
@@ -167,7 +178,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         (item.hint && item.hint.toLowerCase().includes(q)) ||
         item.group.toLowerCase().includes(q),
     );
-  }, [projects, query, theme, toggleTheme, go, onOpenChange]);
+  }, [projects, query, theme, toggleTheme, go, onOpenChange, t]);
 
   React.useEffect(() => {
     setSelectedIndex(0);
@@ -193,7 +204,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         className="max-w-xl p-0 overflow-hidden top-[22%] translate-y-0"
         onKeyDown={handleKeyDown}
       >
-        <DialogTitle className="sr-only">Palet perintah</DialogTitle>
+        <DialogTitle className="sr-only">{t('Palet perintah', 'Command palette')}</DialogTitle>
         <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
           <Search className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
           <input
@@ -201,8 +212,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari proyek, buka halaman, atau ganti tema..."
-            aria-label="Cari perintah atau proyek"
+            placeholder={t(
+              'Cari proyek, buka halaman, atau ganti tema...',
+              'Search projects, open pages, or switch theme...',
+            )}
+            aria-label={t('Cari perintah atau proyek', 'Search commands or projects')}
             className="w-full bg-transparent text-sm text-ink placeholder:text-ink-3 focus:outline-none"
           />
           <kbd className="hidden sm:inline-flex items-center rounded border border-line bg-subtle px-1.5 py-0.5 font-mono text-[11px] text-ink-2">
@@ -210,10 +224,17 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           </kbd>
         </div>
 
-        <div className="max-h-80 overflow-y-auto p-2" role="listbox" aria-label="Hasil perintah">
+        <div
+          className="max-h-80 overflow-y-auto p-2"
+          role="listbox"
+          aria-label={t('Hasil perintah', 'Command results')}
+        >
           {items.length === 0 ? (
             <p className="px-3 py-8 text-center text-sm text-ink-2">
-              Tidak ada perintah atau proyek yang cocok dengan &ldquo;{query}&rdquo;.
+              {t(
+                `Tidak ada perintah atau proyek yang cocok dengan "${query}".`,
+                `No commands or projects matched "${query}".`,
+              )}
             </p>
           ) : (
             items.map((item, idx) => {

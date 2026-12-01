@@ -3,6 +3,8 @@ import { withRoute, parseJson } from '@/lib/api/middleware';
 import { streamDocumentGeneration } from '@/lib/services/generation';
 import { assertProjectOwnership } from '@/lib/services/interview';
 import { getDocumentByType, listDocuments, listVersions, getCurrentVersion, setDocumentLock, createVersionSnapshot, setDocumentStatus } from '@/lib/db/repositories/documents';
+import { getLatestFailedRunForDocument } from '@/lib/db/repositories/generationRuns';
+import { markDownstreamStale } from '@/lib/services/upstreamContext';
 import { ValidationError, NotFoundError, DocumentNotFoundError, DocumentLockedError } from '@/lib/errors';
 import { isDocumentType } from '@/lib/documents/types';
 import { parseOutputLanguage, parseRuntimeModelOverride } from '@/lib/llm/runtimeOverride';
@@ -64,12 +66,22 @@ export const GET = withRoute(async (ctx) => {
   const wantContent = url.searchParams.get('content') === '1';
   const wantVersions = url.searchParams.get('versions') === '1';
 
-  const [current, versions] = await Promise.all([
+  const [current, versions, latestFailed] = await Promise.all([
     wantContent ? getCurrentVersion(doc.id) : Promise.resolve(null),
     wantVersions ? listVersions(doc.id) : Promise.resolve([]),
+    doc.status === 'failed' ? getLatestFailedRunForDocument(doc.id) : Promise.resolve(null),
   ]);
 
-  return Response.json({ document: doc, content: current?.contentMd ?? null, versions });
+  const lastError = latestFailed
+    ? {
+        code: latestFailed.errorCode,
+        message: latestFailed.errorMessage,
+        modelId: latestFailed.modelId,
+        createdAt: latestFailed.createdAt,
+      }
+    : null;
+
+  return Response.json({ document: doc, content: current?.contentMd ?? null, versions, lastError });
 }, { bucket: 'read' });
 
 const patchSchema = z.object({
@@ -123,6 +135,7 @@ export const PUT = withRoute(async (ctx) => {
     createdByUserId: ctx.session.user.id,
   });
   await setDocumentStatus(doc.id, 'ready');
+  await markDownstreamStale(projectId, type);
 
   const [updatedDoc, versions] = await Promise.all([
     getDocumentByType(projectId, type),
