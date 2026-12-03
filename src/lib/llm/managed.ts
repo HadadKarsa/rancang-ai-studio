@@ -12,6 +12,7 @@ import type { ReasoningEffort } from '@/lib/db/enums';
 import type { ProviderCredentialPublic } from '@/lib/db/types';
 import type { ResolvedProvider } from './credentials';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from './limits';
+import { parseCustomHeadersJson } from './customHeaders';
 
 export interface ManagedEnvConfig {
   label: string;
@@ -101,12 +102,18 @@ async function getOwnerManagedSnapshot() {
   const validPresets = presets.filter((p) => p.credentialId && validCredIds.has(p.credentialId));
   const activeDef = def && def.credentialId && validCredIds.has(def.credentialId) ? def : validPresets[0] ?? null;
 
-  // Strict whitelist invariant (v0.2.8): if ANY active managed credential has an explicit
-  // admin whitelist, ONLY whitelisted credentials contribute to Bawaan Rencang-Rancang.
-  // Secondary/legacy unrestricted credentials never leak unfiltered models into the picker.
+  // Strict whitelist invariant (v0.2.8) + new-provider visibility fix:
+  // If any managed credential has an explicit whitelist, keep whitelisted credentials
+  // AND any credential that owns an active preset, while still excluding orphan
+  // unrestricted legacy credentials.
   const anyWhitelisted = validCreds.some((c) => c.allowedModels !== null && c.allowedModels.length > 0);
+  const presetCredIds = new Set(
+    validPresets.map((p) => p.credentialId).filter((id): id is string => Boolean(id)),
+  );
   const eligibleCreds = anyWhitelisted
-    ? validCreds.filter((c) => c.allowedModels !== null && c.allowedModels.length > 0)
+    ? validCreds.filter(
+        (c) => (c.allowedModels !== null && c.allowedModels.length > 0) || presetCredIds.has(c.id),
+      )
     : validCreds;
 
   const exposedByCred = new Map<string, string[]>();
@@ -208,6 +215,7 @@ export function resolveManagedEnvProvider(opts?: {
     presetId: null,
     credentialId: null,
     reasoningEffort: opts?.reasoningEffort ?? null,
+    customHeaders: null,
   };
 }
 
@@ -228,7 +236,13 @@ export async function resolveManagedProvider(opts?: {
       });
     }
 
+    const activeCred = snapshot.activeDef?.credentialId
+      ? snapshot.validCreds.find((c) => c.id === snapshot.activeDef!.credentialId)
+      : undefined;
     const matchingCred =
+      (activeCred && (snapshot.exposedByCred.get(activeCred.id) ?? []).includes(chosen)
+        ? activeCred
+        : undefined) ??
       snapshot.validCreds.find((c) => (snapshot.exposedByCred.get(c.id) ?? []).includes(chosen)) ??
       snapshot.validCreds[0];
     const matchingPreset =
@@ -265,6 +279,7 @@ export async function resolveManagedProvider(opts?: {
       presetId: matchingPreset?.id ?? null,
       credentialId: credRow.id,
       reasoningEffort: effort,
+      customHeaders: parseCustomHeadersJson(credRow.custom_headers_json),
     };
   }
 

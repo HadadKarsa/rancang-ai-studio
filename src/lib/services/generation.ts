@@ -71,6 +71,7 @@ export async function streamDocumentGeneration(params: StreamDocumentParams): Pr
   const model = buildModel({
     provider: resolved.provider, modelId: resolved.modelId, apiKey: resolved.apiKey,
     baseUrl: resolved.baseUrl, presetBaseUrl: resolved.presetBaseUrl,
+    customHeaders: resolved.customHeaders,
   });
 
   const [assets, upstreamDocuments] = await Promise.all([

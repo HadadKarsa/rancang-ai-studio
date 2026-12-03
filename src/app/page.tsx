@@ -2,32 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDown, Menu, Pause, Play, X } from 'lucide-react';
+import { ArrowDown, Menu, X } from 'lucide-react';
 import { APP_VERSION } from '@/lib/version';
 import { PublicThemeToggle } from '@/components/PublicThemeToggle';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { BrandMark } from '@/components/BrandMark';
 import {
-  LandingFaqSection,
-  SixDocumentsShowcase,
-  WhySpecFirstSection,
+  LandingFaqAccordion,
+  RencangColophonSection,
+  StudioShowcaseStage,
+  WhySpecCompactSection,
 } from '@/components/landing/LandingSections';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
-import { cn } from '@/lib/cn';
-
-const STAGE_INDEX: Record<string, number> = {
-  prd: 0,
-  architecture: 1,
-  database: 2,
-  api: 3,
-  tasks: 4,
-  memory: 5,
-};
 
 export default function LandingPage() {
   const { t } = useLocale();
-  const [activeStage, setActiveStage] = useState(0);
-  const [tracePaused, setTracePaused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -39,39 +28,32 @@ export default function LandingPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
-  function jumpToStage(stageId: string) {
-    const idx = STAGE_INDEX[stageId];
-    if (idx !== undefined) setActiveStage(idx);
-    const section = document.getElementById('enam-dokumen');
-    section?.scrollIntoView({ behavior: 'auto', block: 'start' });
-    const tab = document.getElementById(`stage-tab-${stageId}`);
-    tab?.focus({ preventScroll: true });
-  }
-
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-4 px-6 sm:h-[72px] lg:px-10">
+    <div className="rr-atelier min-h-screen bg-canvas text-ink">
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/88 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between gap-4 px-4 sm:h-[72px] sm:px-6 lg:px-10">
           <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5 text-ink">
             <BrandMark size={26} />
-            <span className="truncate text-[15px] font-semibold tracking-tight">Rencang-Rancang</span>
+            <span className="truncate text-[15px] font-semibold tracking-tight">
+              Rencang-Rancang
+            </span>
           </Link>
 
           <nav
             aria-label={t('Navigasi utama', 'Primary navigation')}
-            className="hidden md:flex items-center gap-1"
+            className="hidden items-center gap-1 md:flex"
           >
             <a
-              href="#enam-dokumen"
+              href="#studio-stage"
               className="inline-flex min-h-11 items-center px-3 text-[15px] font-medium text-ink-2 transition-colors hover:text-ink"
             >
-              {t('Dokumen', 'Documents')}
+              Studio
             </a>
             <a
-              href="#alur-spesifikasi"
+              href="#kenapa-spek"
               className="inline-flex min-h-11 items-center px-3 text-[15px] font-medium text-ink-2 transition-colors hover:text-ink"
             >
-              {t('Alur', 'Workflow')}
+              {t('Perbandingan', 'Comparison')}
             </a>
             <a
               href="#pertanyaan"
@@ -87,7 +69,7 @@ export default function LandingPage() {
             </Link>
           </nav>
 
-          <div className="hidden md:flex shrink-0 items-center gap-2.5">
+          <div className="hidden shrink-0 items-center gap-2.5 md:flex">
             <Link
               href="/login"
               className="inline-flex min-h-11 items-center px-3 text-[15px] font-medium text-ink-2 transition-colors hover:text-ink"
@@ -96,7 +78,7 @@ export default function LandingPage() {
             </Link>
             <Link
               href="/register"
-              className="rr-btn inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
+              className="rr-btn rr-cta-primary inline-flex min-h-10 items-center justify-center rounded-full bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover"
             >
               {t('Mulai merancang', 'Start designing')}
             </Link>
@@ -147,21 +129,21 @@ export default function LandingPage() {
 
           <nav
             aria-label={t('Navigasi seluler', 'Mobile navigation')}
-            className="mt-6 flex flex-1 flex-col divide-y divide-line border-t border-b border-line"
+            className="mt-6 flex flex-1 flex-col divide-y divide-line border-y border-line"
           >
             <a
-              href="#enam-dokumen"
+              href="#studio-stage"
               onClick={() => setMobileMenuOpen(false)}
               className="flex min-h-13 items-center text-base font-medium text-ink"
             >
-              {t('Enam dokumen', 'Six documents')}
+              Studio
             </a>
             <a
-              href="#alur-spesifikasi"
+              href="#kenapa-spek"
               onClick={() => setMobileMenuOpen(false)}
               className="flex min-h-13 items-center text-base font-medium text-ink"
             >
-              {t('Alur spesifikasi', 'Specification flow')}
+              {t('Perbandingan', 'Comparison')}
             </a>
             <a
               href="#pertanyaan"
@@ -184,7 +166,7 @@ export default function LandingPage() {
               <Link
                 href="/register"
                 onClick={() => setMobileMenuOpen(false)}
-                className="rr-btn inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-accent px-5 text-base font-medium text-white hover:bg-accent-hover"
+                className="rr-btn rr-cta-primary inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-accent px-5 text-base font-medium text-white hover:bg-accent-hover"
               >
                 {t('Mulai merancang', 'Start designing')}
               </Link>
@@ -205,307 +187,84 @@ export default function LandingPage() {
       )}
 
       <main id="main-content">
-        {/* Screen 1: Full-screen hero */}
+        {/* Centered generous editorial hero */}
         <section
           id="hero"
           aria-labelledby="landing-title"
-          className="flex min-h-[calc(100svh-4.5rem)] items-center bg-canvas py-12 lg:py-16"
+          className="rr-atelier-hero-glow bg-canvas pb-10 pt-14 text-center sm:pb-14 sm:pt-20 lg:pb-16 lg:pt-24"
         >
-          <div className="mx-auto w-full max-w-[1280px] px-6 lg:px-10">
-            <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
-              <div className="min-w-0 lg:col-span-6 rr-enter">
-                <h1
-                  id="landing-title"
-                  className="max-w-[15ch] text-balance text-[clamp(2.35rem,4.4vw,4.15rem)] font-medium leading-[1.06] tracking-[-0.04em] text-ink"
-                >
-                  {t(
-                    'Studio spesifikasi teknis dari satu ide aplikasi',
-                    'Technical specs from one app idea',
-                  )}
-                </h1>
-                <p className="mt-5 max-w-[48ch] text-base leading-relaxed text-ink-2 sm:text-lg rr-enter-1">
-                  {t(
-                    'Ceritakan aplikasi yang ingin kamu bangun. Rencang-Rancang menyusun enam dokumen yang saling terhubung untuk tim maupun agen AI.',
-                    'Describe the app you want to build. Rencang-Rancang builds six cross-referenced documents for your team or AI coding agent.',
-                  )}
-                </p>
-                <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5 rr-enter-2">
-                  <Link
-                    href="/register"
-                    className="rr-btn inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-accent px-6 text-base font-medium text-white hover:bg-accent-hover sm:w-auto"
-                  >
-                    {t('Mulai merancang', 'Start designing')}
-                  </Link>
-                  <a
-                    href="#enam-dokumen"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 text-base font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-accent sm:justify-start"
-                  >
-                    <span>{t('Lihat contoh dokumen', 'See example documents')}</span>
-                    <ArrowDown className="size-4 shrink-0" aria-hidden="true" />
-                  </a>
-                </div>
-                <p className="mt-8 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-6 text-[13.5px] text-ink-2 rr-enter-2">
-                  <span>{t('6 dokumen Markdown dan Mermaid', '6 Markdown and Mermaid documents')}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('Ekspor ZIP siap tempel', 'Copy-ready ZIP bundle')}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t('Bahasa Indonesia dan Inggris', 'Indonesian and English output')}</span>
-                </p>
-              </div>
+          <div className="mx-auto w-full max-w-[920px] px-4 sm:px-6 lg:px-10">
+            <h1
+              id="landing-title"
+              className="rr-enter font-editorial text-balance text-[clamp(3rem,6.5vw,5.4rem)] font-normal leading-[1.01] tracking-[-0.035em] text-ink"
+            >
+              {t('Rancang dulu,', 'Design first,')}
+              <br />
+              <em className="italic text-accent-ink">{t('baru ngoding.', 'code second.')}</em>
+            </h1>
 
-              <div className="min-w-0 lg:col-span-6 rr-enter-media">
-                <div
-                  data-diagram="spec-trace"
-                  data-paused={tracePaused ? 'true' : 'false'}
-                  role="region"
-                  aria-label={t(
-                    'Peta ketergantungan enam dokumen spesifikasi untuk kasir minimarket',
-                    'Six-document specification dependency map for a retail POS example',
-                  )}
-                  className="rounded-xl border border-line-strong bg-surface p-5 sm:p-7"
-                >
-                  {/* Root PRD node */}
-                  <button
-                    type="button"
-                    onClick={() => jumpToStage('prd')}
-                    className={cn(
-                      'rr-card-link w-full rounded-lg border p-4 text-left',
-                      activeStage === 0
-                        ? 'border-accent bg-accent-soft/60'
-                        : 'border-line-strong bg-canvas hover:border-accent',
-                    )}
-                  >
-                    <span className="block font-mono text-[13px] font-medium text-accent-ink">
-                      01 PRD
-                    </span>
-                    <span className="mt-1 block text-base font-medium leading-snug text-ink">
-                      {t(
-                        'Stok berkurang saat penjualan berhasil',
-                        'Deduct stock when a sale succeeds',
-                      )}
-                    </span>
-                  </button>
+            <p className="rr-enter-1 mx-auto mt-5 max-w-[54ch] text-base leading-relaxed text-ink-2 sm:text-lg">
+              {t(
+                'Tulis satu ide aplikasi, jawab wawancara singkat, lalu bawa pulang enam dokumen spesifikasi yang saling terhubung untuk kamu kerjakan sendiri, bareng tim, atau langsung disuapkan ke agen AI.',
+                'Write one app idea, answer a short guided interview, and leave with six cross-referenced specs ready for solo builds, teams, or AI coding agents.',
+              )}
+            </p>
 
-                  {/* Branch connectors from 01 PRD to Architecture, Database, API */}
-                  <svg
-                    viewBox="0 0 600 40"
-                    fill="none"
-                    aria-hidden="true"
-                    className="hidden h-10 w-full sm:block"
-                  >
-                    <path
-                      d="M300 0 V18 M100 18 H500 M100 18 V40 M300 18 V40 M500 18 V40"
-                      stroke="var(--border-strong)"
-                      strokeWidth="1.5"
-                    />
-                    <path
-                      d="M300 0 V18 H100 V40"
-                      stroke="var(--accent)"
-                      strokeWidth="2"
-                      className="rr-trace-pulse-path"
-                    />
-                    <path
-                      d="M300 0 V40"
-                      stroke="var(--accent)"
-                      strokeWidth="2"
-                      className="rr-trace-pulse-path"
-                    />
-                    <path
-                      d="M300 0 V18 H500 V40"
-                      stroke="var(--accent)"
-                      strokeWidth="2"
-                      className="rr-trace-pulse-path"
-                    />
-                  </svg>
-
-                  {/* Middle row: 02 Architecture, 03 Database, 04 API */}
-                  <div className="mt-2.5 grid gap-2.5 sm:mt-0 sm:grid-cols-3">
-                    {[
-                      {
-                        id: 'architecture',
-                        idx: 1,
-                        code: '02',
-                        label: t('Arsitektur', 'Architecture'),
-                        detail: t('Satu transaksi DB', 'Single DB tx'),
-                        mono: false,
-                      },
-                      {
-                        id: 'database',
-                        idx: 2,
-                        code: '03',
-                        label: 'Database',
-                        detail: 'stock_movements',
-                        mono: true,
-                      },
-                      {
-                        id: 'api',
-                        idx: 3,
-                        code: '04',
-                        label: 'API',
-                        detail: 'POST /v1/sales',
-                        mono: true,
-                      },
-                    ].map((node) => (
-                      <button
-                        key={node.id}
-                        type="button"
-                        onClick={() => jumpToStage(node.id)}
-                        className={cn(
-                          'rr-card-link flex min-h-16 flex-col justify-between rounded-lg border p-3.5 text-left',
-                          activeStage === node.idx
-                            ? 'border-accent bg-accent-soft/60'
-                            : 'border-line-strong bg-canvas hover:border-accent',
-                        )}
-                      >
-                        <span className="font-mono text-[13px] font-medium text-ink-2">
-                          {node.code} {node.label}
-                        </span>
-                        <span
-                          className={cn(
-                            'mt-1.5 block truncate text-[13.5px] font-medium text-ink',
-                            node.mono && 'font-mono text-[13px]',
-                          )}
-                        >
-                          {node.detail}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Converging connectors to Tasks & Memory */}
-                  <svg
-                    viewBox="0 0 600 36"
-                    fill="none"
-                    aria-hidden="true"
-                    className="hidden h-9 w-full sm:block"
-                  >
-                    <path
-                      d="M100 0 V14 H500 V0 M150 14 V36 M450 14 V36"
-                      stroke="var(--border-strong)"
-                      strokeWidth="1.5"
-                    />
-                    <path
-                      d="M300 0 V14 H150 V36"
-                      stroke="var(--accent)"
-                      strokeWidth="2"
-                      className="rr-trace-pulse-path"
-                    />
-                    <path
-                      d="M300 0 V14 H450 V36"
-                      stroke="var(--accent)"
-                      strokeWidth="2"
-                      className="rr-trace-pulse-path"
-                    />
-                  </svg>
-
-                  {/* Bottom row: 05 Tasks, 06 Memory */}
-                  <div className="mt-2.5 grid gap-2.5 sm:mt-0 sm:grid-cols-2">
-                    {[
-                      {
-                        id: 'tasks',
-                        idx: 4,
-                        code: '05',
-                        label: t('Tugas', 'Tasks'),
-                        detail: t('T-02 Uji transaksi ganda', 'T-02 Idempotency test'),
-                      },
-                      {
-                        id: 'memory',
-                        idx: 5,
-                        code: '06',
-                        label: t('Memori', 'Memory'),
-                        detail: t('Harga integer rupiah', 'Integer currency units'),
-                      },
-                    ].map((node) => (
-                      <button
-                        key={node.id}
-                        type="button"
-                        onClick={() => jumpToStage(node.id)}
-                        className={cn(
-                          'rr-card-link flex min-h-16 flex-col justify-between rounded-lg border p-3.5 text-left',
-                          activeStage === node.idx
-                            ? 'border-accent bg-accent-soft/60'
-                            : 'border-line-strong bg-canvas hover:border-accent',
-                        )}
-                      >
-                        <span className="font-mono text-[13px] font-medium text-ink-2">
-                          {node.code} {node.label}
-                        </span>
-                        <span className="mt-1.5 block text-[13.5px] font-medium text-ink">
-                          {node.detail}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-3 pt-1">
-                    <span className="text-[13px] text-ink-2">
-                      {t(
-                        'Klik dokumen untuk memeriksa cuplikan di bawah.',
-                        'Select any document to inspect its snippet below.',
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setTracePaused((p) => !p)}
-                      aria-pressed={tracePaused}
-                      aria-label={
-                        tracePaused
-                          ? t('Putar animasi alur', 'Play flow animation')
-                          : t('Jeda animasi alur', 'Pause flow animation')
-                      }
-                      className="rr-btn hidden h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas text-ink-2 hover:bg-subtle hover:text-ink sm:inline-flex"
-                    >
-                      {tracePaused ? (
-                        <Play className="h-4 w-4" aria-hidden="true" />
-                      ) : (
-                        <Pause className="h-4 w-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
+            <div className="rr-enter-2 mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
+              <Link
+                href="/register"
+                className="rr-btn rr-cta-primary inline-flex min-h-12 w-full items-center justify-center rounded-full bg-accent px-7 text-base font-medium text-white hover:bg-accent-hover sm:w-auto"
+              >
+                {t('Mulai merancang', 'Start designing')}
+              </Link>
+              <a
+                href="#studio-stage"
+                className="inline-flex min-h-11 items-center justify-center gap-2 px-2 text-base font-medium text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:decoration-accent"
+              >
+                <span>{t('Lihat isi Studio', 'See inside the Studio')}</span>
+                <ArrowDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+              </a>
             </div>
+
+            <p className="rr-enter-2 mt-7 text-[13.5px] text-ink-3">
+              {t(
+                'Gratis dicoba · 6 dokumen Markdown & Mermaid · Ekspor ZIP siap tempel',
+                'Free to try · 6 Markdown & Mermaid docs · Copy-ready ZIP bundle',
+              )}
+            </p>
           </div>
         </section>
 
-        {/* Screen 2: Six connected documents showcase */}
-        <SixDocumentsShowcase activeIndex={activeStage} onSelectIndex={setActiveStage} />
-
-        {/* Screen 3: Dark-band comparison + Studio naming */}
-        <WhySpecFirstSection />
-
-        {/* Screen 4: Open ruled questions */}
-        <LandingFaqSection />
+        <StudioShowcaseStage />
+        <WhySpecCompactSection />
+        <RencangColophonSection />
+        <LandingFaqAccordion />
       </main>
 
-      {/* Screen 5: Unified close + directory footer */}
       <footer className="bg-inverse py-16 text-ink-inverse sm:py-20">
-        <div className="mx-auto w-full max-w-[1280px] px-6 lg:px-10">
+        <div className="mx-auto w-full max-w-[1160px] px-4 sm:px-6 lg:px-10">
           <div className="flex flex-col gap-6 border-b border-line-inverse pb-14 lg:flex-row lg:items-end lg:justify-between">
             <div className="space-y-3">
-              <h2 className="max-w-[20ch] text-[clamp(1.85rem,3.2vw,2.75rem)] font-medium leading-[1.12] tracking-[-0.03em] text-ink-inverse">
-                {t(
-                  'Mulai spesifikasi dari satu kalimat',
-                  'Start your spec from one sentence',
-                )}
+              <h2 className="font-editorial max-w-[20ch] text-[clamp(2rem,3.4vw,3rem)] font-normal leading-[1.08] tracking-[-0.03em] text-ink-inverse">
+                {t('Mulai dari satu kalimat idemu.', 'Start from a single sentence.')}
               </h2>
               <p className="max-w-[48ch] text-base leading-relaxed text-ink-inverse-2">
                 {t(
-                  'Tulis ide aplikasimu di Studio, jawab beberapa pertanyaan penting, lalu unduh enam dokumen siap pakai.',
-                  'Describe your app idea in Studio, answer key scoping questions, and export six ready-to-use documents.',
+                  'Susun PRD, arsitektur, skema basis data, kontrak API, dan daftar tugas yang sejalan sebelum menulis baris kode pertama.',
+                  'Lock your PRD, architecture, database schema, API contracts, and task checklist before writing your first line of code.',
                 )}
               </p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/register"
-                className="rr-btn inline-flex min-h-12 items-center justify-center rounded-lg bg-accent px-6 text-base font-medium text-white hover:bg-accent-hover"
+                className="rr-btn rr-cta-primary inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-7 text-base font-medium text-white hover:bg-accent-hover"
               >
                 {t('Mulai merancang', 'Start designing')}
               </Link>
               <Link
                 href="/login"
-                className="rr-btn inline-flex min-h-12 items-center justify-center rounded-lg border border-line-inverse bg-inverse-surface px-6 text-base font-medium text-ink-inverse hover:border-ink-inverse-3"
+                className="rr-btn inline-flex min-h-12 items-center justify-center rounded-full border border-line-inverse bg-inverse-surface px-7 text-base font-medium text-ink-inverse hover:border-ink-inverse-3"
               >
                 {t('Masuk', 'Sign in')}
               </Link>

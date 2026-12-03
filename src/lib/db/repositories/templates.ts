@@ -23,8 +23,22 @@ export async function getTemplateBySlug(slug: string): Promise<ProjectTemplate |
   return row ? mapProjectTemplate(row) : null;
 }
 
+export async function getTemplateBySlugOrPrefix(slugPrefix: string): Promise<ProjectTemplate | null> {
+  const row = await queryOne<ProjectTemplateRow>(
+    'SELECT * FROM project_templates WHERE slug = ? OR slug LIKE ? ORDER BY is_system DESC, created_at ASC LIMIT 1',
+    [slugPrefix, `${slugPrefix}-%`],
+  );
+  return row ? mapProjectTemplate(row) : null;
+}
+
+export async function markTemplateAsSystem(id: string): Promise<void> {
+  await execute('UPDATE project_templates SET is_system = 1, updated_at = ? WHERE id = ?', [nowIso(), id]);
+}
+
 export interface CreateTemplateInput {
   userId: string;
+  slug?: string;
+  isSystem?: boolean;
   name: string;
   description: string;
   category?: TemplateCategory;
@@ -37,14 +51,17 @@ export interface CreateTemplateInput {
 export async function createTemplate(input: CreateTemplateInput): Promise<ProjectTemplate> {
   const id = newId('tpl');
   const now = nowIso();
-  const slug = input.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || newId('tpl');
+  const baseSlug = input.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || newId('tpl');
+  const slug = input.slug?.trim() ? input.slug.trim() : `${baseSlug}-${id.slice(-6)}`;
+  const isSystemInt = input.isSystem ? 1 : 0;
+  const ownerUserId = input.isSystem ? null : input.userId;
   await execute(
     `INSERT INTO project_templates
        (id, slug, name, description, category, icon, accent_color, baseline_assumptions_json, default_questions_json, is_system, owner_user_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
-    [id, `${slug}-${id.slice(-6)}`, input.name, input.description, input.category ?? 'other', input.icon ?? 'Sparkles',
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, slug, input.name, input.description, input.category ?? 'other', input.icon ?? 'Sparkles',
      input.accentColor ?? '#6366f1', JSON.stringify(input.baselineAssumptions ?? []), JSON.stringify(input.defaultQuestions ?? []),
-     input.userId, now, now],
+     isSystemInt, ownerUserId, now, now],
   );
   const row = await getTemplateById(id);
   if (!row) throw new Error('template insert vanished');

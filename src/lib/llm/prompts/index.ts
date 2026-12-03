@@ -41,7 +41,7 @@ Rules:
 - No "In today's fast-paced world". No restating the question.
 - Short paragraphs, tight tables, decisions stated with reasons.
 - Use compact sections so the entire document fits the output budget. Avoid repeating prior specs.
-- Keep Mermaid diagrams small. Use ASCII identifiers, double-quoted flowchart node labels, and one statement per line. For ER diagrams use simple entity names and Mermaid attribute types without SQL constraints or type parameters. Close each diagram fence.
+- Keep Mermaid diagrams small and syntactically valid for Mermaid v12. Use ASCII node IDs, ALWAYS wrap flowchart node labels in square brackets with double quotes (e.g. A["Step one"] --> B["Step two"], never bare A "Step one"), one statement per line. In sequenceDiagram messages, never use semicolons (;); use commas instead. For erDiagram use simple entity names and plain Mermaid attribute types without SQL constraints or type parameters. Close each diagram fence.
 - Output Markdown only. No preamble, no closing summary of what you wrote.`;
 
 function transcriptBlock(

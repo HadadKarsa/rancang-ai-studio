@@ -7,6 +7,7 @@ import { PROVIDER_CATALOG, supportsNewConnection } from '@/lib/llm/catalog';
 import { bindToStoredCredential, normalizeModelList } from '@/lib/llm/credentialBinding';
 import { PROVIDERS, type ProviderId } from '@/lib/db/enums';
 import { ValidationError } from '@/lib/errors';
+import { parseCustomHeaders, parseCustomHeadersJson, type CustomHeaders } from '@/lib/llm/customHeaders';
 
 /**
  * POST /api/v1/providers/test — validate a key and list available models.
@@ -23,6 +24,7 @@ const testSchema = z.object({
   apiKey: z.string().min(1).max(400).optional(),
   credentialId: z.string().max(100).optional(),
   baseUrl: z.string().max(500).optional(),
+  customHeaders: z.record(z.string(), z.string()).nullable().optional(),
 });
 
 export const POST = withRoute(async (ctx) => {
@@ -42,6 +44,8 @@ export const POST = withRoute(async (ctx) => {
   let apiKey = input.apiKey;
   let testProvider: ProviderId = input.provider;
   let testBaseUrl: string | null = input.baseUrl ?? null;
+  let customHeaders: CustomHeaders | null =
+    input.customHeaders !== undefined ? parseCustomHeaders(input.customHeaders) : null;
   /** Set only when the test ran against a stored credential — the row to cache onto. */
   let storedCredentialId: string | null = null;
 
@@ -69,6 +73,9 @@ export const POST = withRoute(async (ctx) => {
     });
     testProvider = binding.provider;
     testBaseUrl = binding.baseUrl;
+    if (customHeaders === null) {
+      customHeaders = parseCustomHeadersJson(row.custom_headers_json);
+    }
     storedCredentialId = row.id;
   }
   if (!apiKey) throw new ValidationError('Provide apiKey or credentialId');
@@ -77,6 +84,7 @@ export const POST = withRoute(async (ctx) => {
     provider: testProvider,
     apiKey,
     baseUrl: testBaseUrl,
+    customHeaders,
   });
   // A raw key in the body is never persisted, so there is no row to cache onto.
   if (result.ok) {

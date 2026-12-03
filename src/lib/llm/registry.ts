@@ -24,35 +24,62 @@ export const PROVIDER_DEFAULT_BASE_URLS: Partial<Record<ProviderId, string>> = {
   ollama: 'http://localhost:11434/v1',
 };
 
-export interface BuildModelInput {  provider: ProviderId;
+export interface BuildModelInput {
+  provider: ProviderId;
   modelId: string;
   apiKey: string;
   /** Credential-level base URL (custom/OpenAI-compatible). */
   baseUrl?: string | null;
   /** Preset-level override; wins over the credential's base URL (03_DATABASE §3.7). */
   presetBaseUrl?: string | null;
+  /** Optional custom HTTP headers required by the provider (e.g. OpenRouter, CF Access). */
+  customHeaders?: Record<string, string> | null;
 }
 
 export function buildModel(input: BuildModelInput): LanguageModel {
   const { provider, modelId, apiKey } = input;
   const baseUrl = input.presetBaseUrl ?? input.baseUrl ?? PROVIDER_DEFAULT_BASE_URLS[provider] ?? undefined;
+  const customHeaders =
+    input.customHeaders && Object.keys(input.customHeaders).length > 0
+      ? input.customHeaders
+      : undefined;
 
   switch (provider) {
     case 'openai':
-      return createOpenAI({ apiKey, ...(baseUrl ? { baseURL: baseUrl } : {}) }).chat(modelId);
+      return createOpenAI({
+        apiKey,
+        ...(baseUrl ? { baseURL: baseUrl } : {}),
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      }).chat(modelId);
     case 'anthropic':
-      return createAnthropic({ apiKey, ...(baseUrl ? { baseURL: baseUrl } : {}) })(modelId);
+      return createAnthropic({
+        apiKey,
+        ...(baseUrl ? { baseURL: baseUrl } : {}),
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      })(modelId);
     case 'google':
-      return createGoogleGenerativeAI({ apiKey, ...(baseUrl ? { baseURL: baseUrl } : {}) })(modelId);
+      return createGoogleGenerativeAI({
+        apiKey,
+        ...(baseUrl ? { baseURL: baseUrl } : {}),
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      })(modelId);
     case 'groq':
     case 'openrouter':
     case 'custom':
       if (!baseUrl) {
         throw new ProviderError(`Provider ${provider} requires a base URL`);
       }
-      return createOpenAI({ apiKey, baseURL: baseUrl }).chat(modelId);
+      return createOpenAI({
+        apiKey,
+        baseURL: baseUrl,
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      }).chat(modelId);
     case 'ollama':
-      return createOpenAI({ apiKey: apiKey || 'ollama', baseURL: baseUrl ?? 'http://localhost:11434/v1' }).chat(modelId);
+      return createOpenAI({
+        apiKey: apiKey || 'ollama',
+        baseURL: baseUrl ?? 'http://localhost:11434/v1',
+        ...(customHeaders ? { headers: customHeaders } : {}),
+      }).chat(modelId);
     default: {
       const exhaustive: never = provider;
       throw new ProviderError(`Unknown provider: ${String(exhaustive)}`);
@@ -142,11 +169,15 @@ export async function testProviderConnection(input: {
   provider: ProviderId;
   apiKey: string;
   baseUrl?: string | null;
+  customHeaders?: Record<string, string> | null;
 }): Promise<{ ok: true; models: string[] } | { ok: false; reason: string }> {
   const { provider, apiKey } = input;
   const baseUrl = input.baseUrl ?? PROVIDER_DEFAULT_BASE_URLS[provider] ?? undefined;
 
-  const headers: Record<string, string> = { Authorization: `Bearer ${apiKey}` };
+  const headers: Record<string, string> = {
+    ...(input.customHeaders ?? {}),
+    Authorization: `Bearer ${apiKey}`,
+  };
   let url: string;
   switch (provider) {
     case 'openai':

@@ -7,9 +7,23 @@ import { Check, Code2, Copy, Eye, AlertTriangle } from 'lucide-react';
 import { useTheme } from '@/components/ui';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { cn } from '@/lib/cn';
+import { repairMermaidSyntax } from '@/lib/mermaid/repair';
 
 let mermaidCounter = 0;
 let mermaidQueue: Promise<void> = Promise.resolve();
+
+function extractCodeText(node: React.ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node);
+  }
+  if (Array.isArray(node)) {
+    return node.map(extractCodeText).join('');
+  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
+    return extractCodeText(node.props.children);
+  }
+  return '';
+}
 
 function cleanupMermaidNodes(renderId: string, sandbox: HTMLElement | null) {
   try {
@@ -50,48 +64,56 @@ function MermaidBlock({ code }: { code: string }) {
           themeVariables:
             theme === 'dark'
               ? {
-                  background: '#222c3d',
-                  primaryColor: '#2a364a',
-                  primaryTextColor: '#eef2f8',
-                  primaryBorderColor: '#6c7f9c',
-                  lineColor: '#99aac2',
-                  secondaryColor: '#1c2433',
-                  tertiaryColor: '#2a364a',
+                  background: '#131922',
+                  primaryColor: '#18202d',
+                  primaryTextColor: '#e6edf3',
+                  primaryBorderColor: '#303d52',
+                  lineColor: '#94a3b8',
+                  secondaryColor: '#0d1117',
+                  tertiaryColor: '#1e293b',
                   fontFamily: 'Schibsted Grotesk, system-ui, sans-serif',
                 }
               : {
                   background: '#ffffff',
-                  primaryColor: '#f3f1ec',
-                  primaryTextColor: '#1c1917',
-                  primaryBorderColor: '#d2ccc0',
-                  lineColor: '#57534e',
-                  secondaryColor: '#faf9f6',
-                  tertiaryColor: '#efece4',
+                  primaryColor: '#edf1f6',
+                  primaryTextColor: '#0f172a',
+                  primaryBorderColor: '#cbd5e1',
+                  lineColor: '#475569',
+                  secondaryColor: '#f5f7fa',
+                  tertiaryColor: '#e2e8f0',
                   fontFamily: 'Schibsted Grotesk, system-ui, sans-serif',
                 },
         });
         if (!alive) return;
 
-        await mermaid.parse(code.trim());
+        const trimmed = code.trim();
+        let sourceToRender = trimmed;
+        try {
+          await mermaid.parse(sourceToRender);
+        } catch (firstErr) {
+          const repaired = repairMermaidSyntax(trimmed);
+          if (repaired !== trimmed) {
+            await mermaid.parse(repaired);
+            sourceToRender = repaired;
+          } else {
+            throw firstErr;
+          }
+        }
         if (!alive) return;
 
-        // Isolated offscreen sandbox so Mermaid v12 never leaves stray SVGs in document.body.
+        // Isolated offscreen sandbox without visibility:hidden so getBBox() measures accurately.
         sandbox = document.createElement('div');
         sandbox.setAttribute('aria-hidden', 'true');
         sandbox.style.cssText =
-          'position:fixed;left:-99999px;top:-99999px;width:1200px;height:800px;overflow:hidden;opacity:0;visibility:hidden;pointer-events:none;';
+          'position:fixed;left:-99999px;top:0;width:1200px;height:800px;overflow:hidden;opacity:0;pointer-events:none;';
         document.body.appendChild(sandbox);
 
-        const { svg: rendered } = await mermaid.render(renderId, code.trim(), sandbox);
+        const { svg: rendered } = await mermaid.render(renderId, sourceToRender, sandbox);
         if (alive) setSvg(rendered);
       } catch (e) {
         if (alive) {
           setSvg(null);
-          setError(
-            e instanceof Error
-              ? e.message
-              : t('Sintaks diagram Mermaid tidak valid.', 'Invalid Mermaid diagram syntax.'),
-          );
+          setError(e instanceof Error ? e.message : 'INVALID_SYNTAX');
         }
       } finally {
         cleanupMermaidNodes(renderId, sandbox);
@@ -104,7 +126,7 @@ function MermaidBlock({ code }: { code: string }) {
       alive = false;
       cleanupMermaidNodes(renderId, null);
     };
-  }, [code, theme, t]);
+  }, [code, theme]);
 
   async function copySource() {
     try {
@@ -244,8 +266,8 @@ export function MarkdownRenderer({
             const child = React.Children.toArray(children)[0];
             if (React.isValidElement<{ className?: string; children?: React.ReactNode }>(child)) {
               const cls = child.props.className ?? '';
-              const raw = String(child.props.children ?? '').replace(/\n$/, '');
-              if (cls.includes('language-mermaid')) {
+              const raw = extractCodeText(child.props.children).replace(/\n$/, '');
+              if (/\blanguage-mermaid\b/i.test(cls)) {
                 if (streaming) {
                   return (
                     <div className="my-4 overflow-hidden rounded-xl border border-line bg-canvas">

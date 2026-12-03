@@ -25,6 +25,7 @@ import {
 import { api, ApiError } from '@/lib/client/api';
 import {
   clearByokSession,
+  clearManagedSelection,
   getByokSession,
   getManagedSelection,
   getModelSourceMode,
@@ -60,7 +61,56 @@ interface Credential {
   isValid: boolean | null;
   cachedModels: string[];
   allowedModels: string[] | null;
+  customHeaders?: Record<string, string> | null;
   createdAt: string;
+}
+
+interface HeaderPair {
+  name: string;
+  value: string;
+}
+
+const HEADER_EXAMPLES: {
+  id: string;
+  label: string;
+  headers: HeaderPair[];
+}[] = [
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    headers: [
+      { name: 'HTTP-Referer', value: 'https://rencang-rancang.hddkrsa.my.id' },
+      { name: 'X-Title', value: 'Rencang-Rancang' },
+    ],
+  },
+  {
+    id: 'cf-access',
+    label: 'Cloudflare Access',
+    headers: [
+      { name: 'CF-Access-Client-Id', value: 'your-client-id.access' },
+      { name: 'CF-Access-Client-Secret', value: 'your-client-secret' },
+    ],
+  },
+  {
+    id: 'openai-org',
+    label: 'OpenAI Org',
+    headers: [{ name: 'OpenAI-Organization', value: 'org-xxxxxxxx' }],
+  },
+];
+
+function pairsToHeadersRecord(pairs: HeaderPair[]): Record<string, string> | undefined {
+  const out: Record<string, string> = {};
+  for (const p of pairs) {
+    const k = p.name.trim();
+    const v = p.value.trim();
+    if (k && v) out[k] = v;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function headersRecordToPairs(rec: Record<string, string> | null | undefined): HeaderPair[] {
+  if (!rec) return [];
+  return Object.entries(rec).map(([name, value]) => ({ name, value }));
 }
 
 interface Preset {
@@ -321,6 +371,153 @@ function EffortSelect({
   );
 }
 
+function CustomHeadersEditor({
+  pairs,
+  onChange,
+  defaultOpen = false,
+  note,
+}: {
+  pairs: HeaderPair[];
+  onChange: (next: HeaderPair[]) => void;
+  defaultOpen?: boolean;
+  note?: string;
+}) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(defaultOpen || pairs.length > 0);
+  const filledCount = pairs.filter((p) => p.name.trim() && p.value.trim()).length;
+
+  function applyExample(exampleHeaders: HeaderPair[]) {
+    const merged = [...pairs.filter((p) => p.name.trim() || p.value.trim())];
+    for (const ex of exampleHeaders) {
+      const idx = merged.findIndex((m) => m.name.toLowerCase() === ex.name.toLowerCase());
+      if (idx >= 0) {
+        merged[idx] = { ...ex };
+      } else {
+        merged.push({ ...ex });
+      }
+    }
+    onChange(merged.slice(0, 10));
+    setOpen(true);
+  }
+
+  return (
+    <div className="rounded-xl border border-line bg-canvas/55">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2 text-left text-xs font-medium text-ink-2 transition-colors hover:text-ink"
+      >
+        <span className="flex items-center gap-2">
+          <span>{t('Custom HTTP Headers (opsional)', 'Custom HTTP Headers (optional)')}</span>
+          {filledCount > 0 && (
+            <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[10.5px] text-accent-ink">
+              {filledCount}
+            </span>
+          )}
+        </span>
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 shrink-0 text-ink-3 transition-transform', open && 'rotate-180')}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div className="space-y-3 border-t border-line p-3.5">
+          <div className="space-y-2">
+            <p className="text-[11.5px] leading-relaxed text-ink-2">
+              {note ??
+                t(
+                  'Tambahkan header HTTP khusus jika penyedia atau gateway mensyaratkannya (maks. 10 header).',
+                  'Add extra HTTP headers if your provider or gateway requires them (max 10 headers).',
+                )}
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-medium text-ink-3">
+                {t('Contoh siap isi:', 'Examples:')}
+              </span>
+              {HEADER_EXAMPLES.map((ex) => (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => applyExample(ex.headers)}
+                  className="cursor-pointer rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
+                >
+                  + {ex.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {pairs.length > 0 && (
+            <div className="space-y-2">
+              {pairs.map((pair, idx) => (
+                <div key={idx} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    value={pair.name}
+                    onChange={(e) => {
+                      const next = pairs.map((item, i) =>
+                        i === idx ? { ...item, name: e.target.value } : item,
+                      );
+                      onChange(next);
+                    }}
+                    placeholder="HTTP-Referer / X-Title / CF-Access-Client-Id"
+                    aria-label={t(`Nama header ${idx + 1}`, `Header name ${idx + 1}`)}
+                    className="min-h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:border-accent"
+                  />
+                  <div className="flex min-w-0 flex-[1.3] items-center gap-1.5">
+                    <input
+                      value={pair.value}
+                      onChange={(e) => {
+                        const next = pairs.map((item, i) =>
+                          i === idx ? { ...item, value: e.target.value } : item,
+                        );
+                        onChange(next);
+                      }}
+                      placeholder="https://rencang-rancang.hddkrsa.my.id"
+                      aria-label={t(`Nilai header ${idx + 1}`, `Header value ${idx + 1}`)}
+                      className="min-h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 py-1.5 font-mono text-xs text-ink placeholder:text-ink-3 focus:border-accent"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t(`Hapus header ${idx + 1}`, `Remove header ${idx + 1}`)}
+                      onClick={() => onChange(pairs.filter((_, i) => i !== idx))}
+                      className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger-ink"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              disabled={pairs.length >= 10}
+              onClick={() => onChange([...pairs, { name: '', value: '' }])}
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink disabled:opacity-45"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('Tambah header', 'Add header')}</span>
+            </button>
+            {pairs.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="cursor-pointer text-[11px] text-ink-3 underline underline-offset-2 hover:text-danger-ink"
+              >
+                {t('Kosongkan semua', 'Clear all')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ModelsPage() {
   const { toast } = useToast();
   const { t } = useLocale();
@@ -350,6 +547,9 @@ export default function ModelsPage() {
   const [testing, setTesting] = useState(false);
   const [refreshingByok, setRefreshingByok] = useState(false);
   const [test, setTest] = useState<TestResult | null>(null);
+  const [byokHeaders, setByokHeaders] = useState<HeaderPair[]>([]);
+  const [byokHeadersEditOpen, setByokHeadersEditOpen] = useState(false);
+  const [byokHeadersDraft, setByokHeadersDraft] = useState<HeaderPair[]>([]);
 
   // Admin managed connection form state (only used when isOwner === true)
   const [adminAddOpen, setAdminAddOpen] = useState(false);
@@ -361,6 +561,8 @@ export default function ModelsPage() {
   const [adminSelectedModel, setAdminSelectedModel] = useState('');
   const [adminManualInput, setAdminManualInput] = useState(false);
   const [adminEffort, setAdminEffort] = useState<ReasoningEffort | null>(null);
+  const [adminMakeDefault, setAdminMakeDefault] = useState(true);
+  const [adminHeaders, setAdminHeaders] = useState<HeaderPair[]>([]);
   const [adminTesting, setAdminTesting] = useState(false);
   const [adminSaving, setAdminSaving] = useState(false);
   const [adminTest, setAdminTest] = useState<TestResult | null>(null);
@@ -372,6 +574,11 @@ export default function ModelsPage() {
   const [whitelistDraft, setWhitelistDraft] = useState<string[]>([]);
   const [whitelistQuery, setWhitelistQuery] = useState('');
   const [savingWhitelist, setSavingWhitelist] = useState(false);
+
+  // Admin custom headers editor state
+  const [headersCredId, setHeadersCredId] = useState<string | null>(null);
+  const [headersDraft, setHeadersDraft] = useState<HeaderPair[]>([]);
+  const [savingHeaders, setSavingHeaders] = useState(false);
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -456,10 +663,12 @@ export default function ModelsPage() {
     setTesting(true);
     setTest(null);
     try {
+      const customHeaders = pairsToHeadersRecord(byokHeaders);
       const res = await api.post<TestResult>('/providers/test', {
         provider: 'custom',
         apiKey: apiKey.trim(),
         baseUrl: baseUrl.trim(),
+        ...(customHeaders ? { customHeaders } : {}),
       });
       setTest(res);
       if (res.ok) {
@@ -491,6 +700,7 @@ export default function ModelsPage() {
       URL_SHORTCUTS.find((s) => s.url === cleanUrl)?.label ||
       cleanUrl.replace(/^https?:\/\//, '').split('/')[0] ||
       'BYOK Sesi';
+    const customHeaders = pairsToHeadersRecord(byokHeaders) ?? null;
 
     const config: ByokSessionConfig = {
       label: derivedLabel,
@@ -499,6 +709,7 @@ export default function ModelsPage() {
       modelId: cleanModel,
       models,
       reasoningEffort: effort,
+      customHeaders,
     };
     saveByokSession(config);
     setByokActive(config);
@@ -509,6 +720,8 @@ export default function ModelsPage() {
     setFetchedModels([]);
     setSelectedModel('');
     setManualByokInput(false);
+    setByokHeaders([]);
+    setByokHeadersEditOpen(false);
     refreshActiveModel();
     toast({ tone: 'success', title: `BYOK sesi aktif (${cleanModel})` });
   }
@@ -531,6 +744,7 @@ export default function ModelsPage() {
         provider: 'custom',
         apiKey: byokActive.apiKey,
         baseUrl: byokActive.baseUrl,
+        ...(byokActive.customHeaders ? { customHeaders: byokActive.customHeaders } : {}),
       });
       if (res.ok && res.models?.length) {
         const merged = Array.from(new Set([byokActive.modelId, ...res.models]));
@@ -567,10 +781,12 @@ export default function ModelsPage() {
     setAdminTesting(true);
     setAdminTest(null);
     try {
+      const customHeaders = pairsToHeadersRecord(adminHeaders);
       const res = await api.post<TestResult>('/providers/test', {
         provider: 'custom',
         apiKey: adminApiKey.trim(),
         baseUrl: adminBaseUrl.trim(),
+        ...(customHeaders ? { customHeaders } : {}),
       });
       setAdminTest(res);
       if (res.ok) {
@@ -598,6 +814,7 @@ export default function ModelsPage() {
     try {
       const cleanUrl = adminBaseUrl.trim().replace(/\/+$/, '');
       const cleanModel = adminSelectedModel.trim();
+      const customHeaders = pairsToHeadersRecord(adminHeaders);
       const derivedLabel =
         adminLabel.trim() ||
         URL_SHORTCUTS.find((s) => s.url === cleanUrl)?.label ||
@@ -610,10 +827,11 @@ export default function ModelsPage() {
         apiKey: adminApiKey.trim(),
         baseUrl: cleanUrl,
         cachedModels: adminFetchedModels.length > 0 ? adminFetchedModels : [cleanModel],
+        ...(customHeaders ? { customHeaders } : {}),
         test: true,
       });
 
-      const makeDefault = presets.length === 0;
+      const makeDefault = presets.length === 0 || adminMakeDefault;
       await api.post<{ preset: Preset }>('/settings/presets', {
         name: derivedLabel,
         provider: 'custom',
@@ -623,6 +841,10 @@ export default function ModelsPage() {
         isDefault: makeDefault,
       });
 
+      if (makeDefault && getModelSourceMode() !== 'byok') {
+        saveManagedSelection({ modelId: cleanModel, reasoningEffort: adminEffort });
+      }
+
       setAdminApiKey('');
       setAdminBaseUrl('');
       setAdminLabel('');
@@ -630,6 +852,8 @@ export default function ModelsPage() {
       setAdminSelectedModel('');
       setAdminManualInput(false);
       setAdminEffort(null);
+      setAdminMakeDefault(true);
+      setAdminHeaders([]);
       setAdminTest(null);
       setAdminAddOpen(false);
 
@@ -650,6 +874,19 @@ export default function ModelsPage() {
     setRowBusy(presetId);
     try {
       await api.patch(`/settings/presets?id=${encodeURIComponent(presetId)}`, patch);
+      const targetPreset = presets.find((item) => item.id === presetId);
+      const nextIsDefault = patch.isDefault === true || targetPreset?.isDefault;
+      if (nextIsDefault && getModelSourceMode() !== 'byok') {
+        const nextModel =
+          typeof patch.modelId === 'string' ? patch.modelId : targetPreset?.modelId;
+        const nextEffort =
+          patch.reasoningEffort !== undefined
+            ? (patch.reasoningEffort as ReasoningEffort | null)
+            : (targetPreset?.reasoningEffort ?? null);
+        if (nextModel) {
+          saveManagedSelection({ modelId: nextModel, reasoningEffort: nextEffort });
+        }
+      }
       await load();
       refreshActiveModel();
       toast({ tone: 'success', title: message });
@@ -691,6 +928,7 @@ export default function ModelsPage() {
           await api.delete(`/settings/credentials?id=${encodeURIComponent(preset.credentialId)}`);
         }
       }
+      clearManagedSelection();
       await load();
       refreshActiveModel();
       toast({ tone: 'success', title: `Koneksi "${preset.name}" dihapus` });
@@ -702,6 +940,7 @@ export default function ModelsPage() {
   }
 
   function openWhitelistEditor(cred: Credential, fallbackModelId: string) {
+    setHeadersCredId(null);
     if (whitelistCredId === cred.id) {
       setWhitelistCredId(null);
       return;
@@ -734,6 +973,14 @@ export default function ModelsPage() {
           modelId: nextAllowed[0],
         });
       }
+      if (getModelSourceMode() !== 'byok') {
+        const currentSel = getManagedSelection();
+        if (nextAllowed !== null && nextAllowed.length > 0 && currentSel && !nextAllowed.includes(currentSel.modelId)) {
+          saveManagedSelection({ modelId: nextAllowed[0]!, reasoningEffort: currentSel.reasoningEffort });
+        } else {
+          clearManagedSelection();
+        }
+      }
       setWhitelistCredId(null);
       await load();
       refreshActiveModel();
@@ -754,10 +1001,46 @@ export default function ModelsPage() {
     }
   }
 
+  function openHeadersEditor(cred: Credential) {
+    setWhitelistCredId(null);
+    if (headersCredId === cred.id) {
+      setHeadersCredId(null);
+      return;
+    }
+    setHeadersDraft(headersRecordToPairs(cred.customHeaders));
+    setHeadersCredId(cred.id);
+  }
+
+  async function persistAdminHeaders(cred: Credential, nextHeaders: Record<string, string> | null) {
+    setSavingHeaders(true);
+    try {
+      await api.patch(`/settings/credentials?id=${encodeURIComponent(cred.id)}`, {
+        customHeaders: nextHeaders,
+      });
+      setHeadersCredId(null);
+      await load();
+      refreshActiveModel();
+      toast({
+        tone: 'success',
+        title: nextHeaders
+          ? t(`Custom headers ${cred.label} disimpan`, `${cred.label} custom headers saved`)
+          : t(`Custom headers ${cred.label} dihapus`, `${cred.label} custom headers cleared`),
+      });
+    } catch (err) {
+      toast({
+        tone: 'error',
+        title: err instanceof ApiError ? err.message : t('Gagal menyimpan custom headers', 'Failed to save custom headers'),
+      });
+    } finally {
+      setSavingHeaders(false);
+    }
+  }
+
   async function removeOrphanCredential(cred: Credential) {
     setRowBusy(cred.id);
     try {
       await api.delete(`/settings/credentials?id=${encodeURIComponent(cred.id)}`);
+      clearManagedSelection();
       await load();
       refreshActiveModel();
       toast({ tone: 'success', title: t(`Koneksi "${cred.label}" dinonaktifkan`, `Connection "${cred.label}" deactivated`) });
@@ -808,10 +1091,10 @@ export default function ModelsPage() {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-7 sm:px-6 sm:py-9 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 border-t-2 border-accent pt-3">
+      <div className="flex flex-wrap items-start justify-between gap-4 pt-1">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-[clamp(1.5rem,2.4vw,2.05rem)] font-medium tracking-[-0.03em] text-ink">
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-editorial text-[clamp(1.75rem,2.8vw,2.35rem)] font-normal tracking-[-0.025em] text-ink">
               {t('Pengaturan Model', 'Model Settings')}
             </h1>
             {isOwner && <Badge tone="live">Admin</Badge>}
@@ -825,7 +1108,7 @@ export default function ModelsPage() {
         </div>
         <Link
           href="/studio"
-          className="rr-btn inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
+          className="rr-btn inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 text-xs font-medium text-ink-2 transition-colors hover:border-line-strong hover:text-ink"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           {t('Kembali ke Studio', 'Back to Studio')}
@@ -1063,8 +1346,10 @@ export default function ModelsPage() {
                           ? Array.from(new Set(c.allowedModels.filter(Boolean))).sort()
                           : allCatalog;
                       const isEditingWhitelist = c !== null && whitelistCredId === c.id;
+                      const isEditingHeaders = c !== null && headersCredId === c.id;
+                      const customHeaderCount = c?.customHeaders ? Object.keys(c.customHeaders).length : 0;
                       const isShadowedByOtherWhitelist =
-                        anyCredentialWhitelisted && c !== null && c.allowedModels === null;
+                        anyCredentialWhitelisted && c !== null && c.allowedModels === null && p === null;
                       const filteredCatalog = whitelistQuery.trim()
                         ? allCatalog.filter((m) =>
                             m.toLowerCase().includes(whitelistQuery.trim().toLowerCase()),
@@ -1080,6 +1365,11 @@ export default function ModelsPage() {
                                 {c && c.allowedModels !== null && (
                                   <Badge tone="live">
                                     Whitelist {c.allowedModels.length}/{allCatalog.length}
+                                  </Badge>
+                                )}
+                                {customHeaderCount > 0 && (
+                                  <Badge tone="neutral">
+                                    {customHeaderCount} header
                                   </Badge>
                                 )}
                                 {isShadowedByOtherWhitelist && (
@@ -1110,6 +1400,16 @@ export default function ModelsPage() {
                                 >
                                   <Filter className="h-3.5 w-3.5" aria-hidden="true" />
                                   {isEditingWhitelist ? t('Tutup whitelist', 'Close whitelist') : t('Atur whitelist', 'Edit whitelist')}
+                                </Button>
+                              )}
+                              {c && (
+                                <Button
+                                  size="sm"
+                                  variant={isEditingHeaders ? 'secondary' : 'ghost'}
+                                  disabled={busy || refreshing}
+                                  onClick={() => openHeadersEditor(c)}
+                                >
+                                  {isEditingHeaders ? t('Tutup header', 'Close headers') : 'Header'}
                                 </Button>
                               )}
                               {p && !p.isDefault && (
@@ -1351,6 +1651,52 @@ export default function ModelsPage() {
                               </div>
                             </div>
                           )}
+
+                          {/* Inline Admin Custom Headers Editor */}
+                          {isEditingHeaders && c && (
+                            <div className="space-y-3 rounded-xl border border-line bg-canvas/60 p-4">
+                              <CustomHeadersEditor
+                                pairs={headersDraft}
+                                onChange={setHeadersDraft}
+                                defaultOpen
+                                note={t(
+                                  'Nilai header sensitif (token/secret/key/auth) ditampilkan tersamar. Isi nilai baru jika ingin menggantinya, lalu klik Simpan header.',
+                                  'Sensitive header values (token/secret/key/auth) are shown masked. Enter the full new value if replacing, then click Save headers.',
+                                )}
+                              />
+                              <div className="flex flex-wrap items-center justify-end gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  disabled={savingHeaders}
+                                  onClick={() => setHeadersCredId(null)}
+                                >
+                                  {t('Batal', 'Cancel')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={savingHeaders}
+                                  onClick={() => void persistAdminHeaders(c, null)}
+                                >
+                                  {t('Hapus semua', 'Clear all')}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={savingHeaders}
+                                  onClick={() =>
+                                    void persistAdminHeaders(c, pairsToHeadersRecord(headersDraft) ?? null)
+                                  }
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  {savingHeaders
+                                    ? t('Menyimpan...', 'Saving...')
+                                    : t('Simpan header', 'Save headers')}
+                                </Button>
+                              </div>
+                            </div>
+                          )}
                         </li>
                       );
                     })}
@@ -1463,6 +1809,8 @@ export default function ModelsPage() {
                       </div>
                     </div>
 
+                    <CustomHeadersEditor pairs={adminHeaders} onChange={setAdminHeaders} />
+
                     <div className="flex flex-wrap items-center gap-3">
                       <Button
                         variant="secondary"
@@ -1547,7 +1895,20 @@ export default function ModelsPage() {
                       </div>
                     )}
 
-                    <div className="flex flex-wrap items-center gap-2.5 border-t border-line/70 pt-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line/70 pt-4">
+                      {presets.length > 0 && (
+                        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-ink-2">
+                          <input
+                            type="checkbox"
+                            checked={adminMakeDefault}
+                            onChange={(e) => setAdminMakeDefault(e.target.checked)}
+                            className="h-4 w-4 cursor-pointer accent-accent"
+                          />
+                          <span>
+                            {t('Jadikan koneksi utama (default)', 'Make primary default connection')}
+                          </span>
+                        </label>
+                      )}
                       <Button type="submit" variant="primary" disabled={!canSaveAdmin || adminSaving}>
                         <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                         {adminSaving ? t('Menyimpan...', 'Saving...') : t('Simpan koneksi bawaan', 'Save managed connection')}
@@ -1572,21 +1933,75 @@ export default function ModelsPage() {
                       <Badge tone="live" dot>
                         {t('Aktif di sesi ini', 'Active in this session')}
                       </Badge>
+                      {byokActive.customHeaders && Object.keys(byokActive.customHeaders).length > 0 && (
+                        <Badge tone="neutral">
+                          {Object.keys(byokActive.customHeaders).length} header
+                        </Badge>
+                      )}
                     </div>
                     <p className="truncate font-mono text-[11.5px] text-ink-3">
                       {byokActive.baseUrl} · {maskLast4(byokActive.apiKey)} · {t('hanya di browser', 'browser only')}
                     </p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={wipeByokSession}
-                    className="text-danger-ink hover:bg-danger-soft"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t('Hapus kunci sesi', 'Clear session key')}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant={byokHeadersEditOpen ? 'secondary' : 'ghost'}
+                      onClick={() => {
+                        if (!byokHeadersEditOpen) {
+                          setByokHeadersDraft(headersRecordToPairs(byokActive.customHeaders));
+                        }
+                        setByokHeadersEditOpen((v) => !v);
+                      }}
+                    >
+                      {byokHeadersEditOpen ? t('Tutup header', 'Close headers') : 'Header'}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={wipeByokSession}
+                      className="text-danger-ink hover:bg-danger-soft"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {t('Hapus kunci sesi', 'Clear session key')}
+                    </Button>
+                  </div>
                 </div>
+
+                {byokHeadersEditOpen && (
+                  <div className="space-y-3 rounded-xl border border-line bg-canvas/55 p-3.5">
+                    <CustomHeadersEditor
+                      pairs={byokHeadersDraft}
+                      onChange={setByokHeadersDraft}
+                      defaultOpen
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setByokHeadersEditOpen(false)}
+                      >
+                        {t('Batal', 'Cancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          const next = pairsToHeadersRecord(byokHeadersDraft) ?? null;
+                          updateActiveByok(
+                            { customHeaders: next },
+                            next
+                              ? t('Custom headers sesi diperbarui', 'Session custom headers updated')
+                              : t('Custom headers sesi dihapus', 'Session custom headers cleared'),
+                          );
+                          setByokHeadersEditOpen(false);
+                        }}
+                      >
+                        {t('Simpan header sesi', 'Save session headers')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-wrap items-center gap-3 border-t border-line/80 pt-3.5">
                   <div className="flex min-w-0 items-center gap-1.5">
@@ -1769,6 +2184,8 @@ export default function ModelsPage() {
                     />
                   </div>
                 </div>
+
+                <CustomHeadersEditor pairs={byokHeaders} onChange={setByokHeaders} />
 
                 <div className="flex flex-wrap items-center gap-3">
                   <Button

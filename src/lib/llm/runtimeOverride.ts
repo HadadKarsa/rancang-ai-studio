@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { REASONING_EFFORTS, type ReasoningEffort } from '@/lib/db/enums';
 import { ValidationError } from '@/lib/errors';
+import { parseCustomHeadersJson, type CustomHeaders } from './customHeaders';
 
 /**
  * Runtime model override headers (v0.2.5).
@@ -10,6 +11,7 @@ import { ValidationError } from '@/lib/errors';
 export const HEADER_MODEL_MODE = 'x-rancang-model-mode';
 export const HEADER_BYOK_KEY = 'x-rancang-byok-key';
 export const HEADER_BYOK_BASE_URL = 'x-rancang-byok-base-url';
+export const HEADER_BYOK_HEADERS = 'x-rancang-byok-headers';
 export const HEADER_MODEL_ID = 'x-rancang-model-id';
 export const HEADER_REASONING_EFFORT = 'x-rancang-reasoning-effort';
 export const HEADER_OUTPUT_LANG = 'x-rancang-output-lang';
@@ -29,6 +31,7 @@ export interface RuntimeModelOverride {
   baseUrl?: string;
   modelId?: string;
   reasoningEffort?: ReasoningEffort | null;
+  customHeaders?: CustomHeaders | null;
 }
 
 const byokSchema = z.object({
@@ -65,6 +68,7 @@ export function parseRuntimeModelOverride(req: Request): RuntimeModelOverride | 
   const reasoningEffort = parseEffort(req.headers.get(HEADER_REASONING_EFFORT));
 
   if (rawMode === 'byok') {
+    const customHeaders = parseCustomHeadersJson(req.headers.get(HEADER_BYOK_HEADERS), { strict: true });
     const candidate = {
       mode: 'byok' as const,
       apiKey: req.headers.get(HEADER_BYOK_KEY)?.trim() ?? '',
@@ -76,7 +80,7 @@ export function parseRuntimeModelOverride(req: Request): RuntimeModelOverride | 
     if (!parsed.success) {
       throw new ValidationError('Konfigurasi BYOK sesi tidak lengkap atau tidak valid', parsed.error.flatten());
     }
-    return parsed.data;
+    return customHeaders ? { ...parsed.data, customHeaders } : parsed.data;
   }
 
   if (rawMode === 'managed') {

@@ -1,11 +1,20 @@
 import type { Metadata, Viewport } from 'next';
+import { Newsreader } from 'next/font/google';
 import { Providers } from '@/components/Providers';
 import './fresh.css';
 
+const newsreader = Newsreader({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  style: ['normal', 'italic'],
+  variable: '--font-editorial',
+  display: 'swap',
+});
+
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#faf9f6' },
-    { media: '(prefers-color-scheme: dark)', color: '#161d29' },
+    { media: '(prefers-color-scheme: light)', color: '#F5F7FA' },
+    { media: '(prefers-color-scheme: dark)', color: '#0D1117' },
   ],
 };
 
@@ -37,7 +46,12 @@ const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('rancang.t
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" data-type="software" suppressHydrationWarning>
+    <html
+      lang="id"
+      data-type="software"
+      className={newsreader.variable}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>

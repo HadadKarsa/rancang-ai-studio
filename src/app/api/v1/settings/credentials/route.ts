@@ -6,10 +6,12 @@ import {
   deleteCredential,
   deactivateCredential,
   updateCredentialAllowedModels,
+  updateCredentialCustomHeaders,
 } from '@/lib/db/repositories/credentials';
 import { encryptKey } from '@/lib/crypto/keys';
 import { testProviderConnection } from '@/lib/llm/registry';
 import { normalizeModelList } from '@/lib/llm/credentialBinding';
+import { parseCustomHeaders } from '@/lib/llm/customHeaders';
 import { CONNECTION_PROVIDERS } from '@/lib/llm/catalog';
 import { ValidationError, NotFoundError, ProviderKeyInvalidError, ForbiddenError } from '@/lib/errors';
 import { getCredentialRowForUser } from '@/lib/db/repositories/credentials';
@@ -23,12 +25,15 @@ const createSchema = z.object({
   cachedModels: z.array(z.string().max(200)).max(500).nullable().optional(),
   /** Optional admin whitelist of allowed model ids; null exposes all cached models (v0.2.7). */
   allowedModels: z.array(z.string().min(1).max(200)).max(500).nullable().optional(),
+  /** Optional custom HTTP headers required by the provider (migration 007). */
+  customHeaders: z.record(z.string(), z.string()).nullable().optional(),
   /** Validate against the provider before storing. Default true. */
   test: z.boolean().optional(),
 });
 
 const patchSchema = z.object({
-  allowedModels: z.array(z.string().min(1).max(200)).max(500).nullable(),
+  allowedModels: z.array(z.string().min(1).max(200)).max(500).nullable().optional(),
+  customHeaders: z.record(z.string(), z.string()).nullable().optional(),
 });
 
 export const GET = withRoute(async (ctx) => {
@@ -47,12 +52,18 @@ export const POST = withRoute(async (ctx) => {
   const parsed = createSchema.safeParse(body);
   if (!parsed.success) throw new ValidationError('Invalid credential payload', parsed.error.flatten());
   const input = parsed.data;
+  const customHeaders = input.customHeaders !== undefined ? parseCustomHeaders(input.customHeaders) : null;
 
   // Optional live validation before persisting. Its model list is the seed for
   // cached_models_json, so a later form can offer models without the key again.
   let testedModels: string[] | null = null;
   if (input.test !== false) {
-    const test = await testProviderConnection({ provider: input.provider, apiKey: input.apiKey, baseUrl: input.baseUrl ?? null });
+    const test = await testProviderConnection({
+      provider: input.provider,
+      apiKey: input.apiKey,
+      baseUrl: input.baseUrl ?? null,
+      customHeaders,
+    });
     if (!test.ok) throw new ProviderKeyInvalidError(`${input.provider}: ${test.reason}`);
     testedModels = normalizeModelList(test.models);
   }
@@ -71,6 +82,7 @@ export const POST = withRoute(async (ctx) => {
     // still normalized so a junk entry cannot reach the column.
     cachedModels: testedModels ?? (input.cachedModels ? normalizeModelList(input.cachedModels) : null),
     allowedModels: input.allowedModels ? normalizeModelList(input.allowedModels) : null,
+    customHeaders,
   });
   return Response.json({ credential }, { status: 201 });
 }, { bucket: 'provider_test', idempotent: true });
@@ -88,17 +100,32 @@ export const PATCH = withRoute(async (ctx) => {
 
   const body = await parseJson<unknown>(ctx.req);
   const parsed = patchSchema.safeParse(body);
-  if (!parsed.success) throw new ValidationError('Payload whitelist tidak valid', parsed.error.flatten());
+  if (!parsed.success) throw new ValidationError('Payload pembaruan kredensial tidak valid', parsed.error.flatten());
 
-  let normalized: string[] | null = null;
-  if (parsed.data.allowedModels !== null) {
-    normalized = normalizeModelList(parsed.data.allowedModels);
-    if (normalized.length === 0) {
-      throw new ValidationError('Pilih minimal 1 model untuk whitelist atau izinkan semua model');
-    }
+  const hasAllowed = parsed.data.allowedModels !== undefined;
+  const hasHeaders = parsed.data.customHeaders !== undefined;
+  if (!hasAllowed && !hasHeaders) {
+    throw new ValidationError('Sertakan allowedModels atau customHeaders untuk diperbarui');
   }
 
-  const credential = await updateCredentialAllowedModels(credentialId, ctx.session.user.id, normalized);
+  let credential = null;
+  if (hasAllowed) {
+    let normalized: string[] | null = null;
+    if (parsed.data.allowedModels !== null && parsed.data.allowedModels !== undefined) {
+      normalized = normalizeModelList(parsed.data.allowedModels);
+      if (normalized.length === 0) {
+        throw new ValidationError('Pilih minimal 1 model untuk whitelist atau izinkan semua model');
+      }
+    }
+    credential = await updateCredentialAllowedModels(credentialId, ctx.session.user.id, normalized);
+  }
+
+  if (hasHeaders) {
+    const nextHeaders =
+      parsed.data.customHeaders === null ? null : parseCustomHeaders(parsed.data.customHeaders);
+    credential = await updateCredentialCustomHeaders(credentialId, ctx.session.user.id, nextHeaders);
+  }
+
   return Response.json({ credential });
 }, { bucket: 'write' });
 

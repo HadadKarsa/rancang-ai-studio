@@ -5,23 +5,25 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   AlertTriangle,
-  ArrowRight,
   Archive,
   ArchiveRestore,
+  ArrowRight,
   Building2,
+  ChevronDown,
   FolderOpen,
   Layers,
   LayoutDashboard,
   MoreHorizontal,
   Search,
+  SlidersHorizontal,
   Store,
   Terminal,
   Trash2,
   X,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/client/api';
 import { isByokSessionReady } from '@/lib/client/byokSession';
+import { useAppShell } from '@/components/AppShellContext';
 import { AiOutputLangPicker } from '@/components/LanguageToggle';
 import { useLocale, type Locale } from '@/lib/i18n/LocaleProvider';
 import type { DatabaseEngine, ProjectPurpose } from '@/lib/db/enums';
@@ -90,14 +92,14 @@ interface TemplateItem {
 
 type SortKey = 'updated_at:desc' | 'created_at:desc' | 'name:asc';
 
-const ACCENTS = ['#c2410c', '#0f766e', '#3d5a80', '#7a3b69', '#8f6b2e', '#335c67'];
+const ACCENTS = ['#1D4ED8', '#0F766E', '#0284C7', '#4F46E5', '#D97706', '#334155'];
 
 function TemplateIcon({ category }: { category: string }) {
-  if (category === 'saas') return <Building2 className="h-4 w-4" aria-hidden="true" />;
-  if (category === 'marketplace') return <Store className="h-4 w-4" aria-hidden="true" />;
-  if (category === 'ai') return <Terminal className="h-4 w-4" aria-hidden="true" />;
-  if (category === 'internal') return <LayoutDashboard className="h-4 w-4" aria-hidden="true" />;
-  return <Layers className="h-4 w-4" aria-hidden="true" />;
+  if (category === 'saas') return <Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  if (category === 'marketplace') return <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  if (category === 'ai') return <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  if (category === 'internal') return <LayoutDashboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  return <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
 }
 
 function deriveProjectName(idea: string, locale: Locale, fallbackTemplate?: string): string {
@@ -112,6 +114,7 @@ export default function StudioPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { locale, t } = useLocale();
+  const { refreshProjects, composerFocusTick } = useAppShell();
 
   const purposeOptions: { value: ProjectPurpose; label: string; hint: string }[] = useMemo(
     () => [
@@ -187,7 +190,7 @@ export default function StudioPage() {
     [t],
   );
 
-  // Quick-Start Composer state
+  // Composer state
   const [idea, setIdea] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [showOptions, setShowOptions] = useState(false);
@@ -205,7 +208,7 @@ export default function StudioPage() {
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [templatesLoaded, setTemplatesLoaded] = useState(false);
 
-  // Model readiness: null until known, so the banner never flashes on load.
+  // Model readiness
   const [hasModel, setHasModel] = useState<boolean | null>(null);
 
   // Projects list state
@@ -222,6 +225,35 @@ export default function StudioPage() {
   const [deleting, setDeleting] = useState(false);
   const [delError, setDelError] = useState<string | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const focusComposer = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.setTimeout(() => composerRef.current?.focus(), 120);
+  }, []);
+
+  useEffect(() => {
+    if (composerFocusTick > 0) {
+      focusComposer();
+    }
+  }, [composerFocusTick, focusComposer]);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('new') === '1') {
+        focusComposer();
+        params.delete('new');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          nextQuery ? `${window.location.pathname}?${nextQuery}` : window.location.pathname,
+        );
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [focusComposer]);
 
   useEffect(() => {
     let alive = true;
@@ -296,7 +328,11 @@ export default function StudioPage() {
           }
         })
         .catch((e: unknown) => {
-          if (!stale) setError(e instanceof ApiError ? e.message : t('Gagal memuat proyek', 'Failed to load projects'));
+          if (!stale) {
+            setError(
+              e instanceof ApiError ? e.message : t('Gagal memuat proyek', 'Failed to load projects'),
+            );
+          }
         });
     };
 
@@ -346,6 +382,7 @@ export default function StudioPage() {
         databaseEngine: databaseEngine ?? undefined,
       });
 
+      refreshProjects();
       setLaunchChoiceOpen(false);
       if (startMode === 'interview') {
         if (trimmedIdea) {
@@ -372,7 +409,6 @@ export default function StudioPage() {
     if (tpl.accentColor && /^#[0-9a-fA-F]{6}$/.test(tpl.accentColor)) {
       setAccent(tpl.accentColor);
     }
-    // Fill only what is empty: a template must never erase the user's own words.
     if (!customTitle.trim()) {
       setCustomTitle(tpl.name);
     }
@@ -414,7 +450,11 @@ export default function StudioPage() {
           : next,
       );
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : t('Gagal memuat proyek berikutnya', 'Failed to load more projects'));
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : t('Gagal memuat proyek berikutnya', 'Failed to load more projects'),
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -434,6 +474,7 @@ export default function StudioPage() {
             : t(`"${p.name}" diarsipkan`, `"${p.name}" archived`),
       });
       setRefreshTick((tick) => tick + 1);
+      refreshProjects();
     } catch (e) {
       toast({
         tone: 'error',
@@ -454,6 +495,7 @@ export default function StudioPage() {
         title: t(`Proyek "${p.name}" dihapus permanen`, `Project "${p.name}" permanently deleted`),
       });
       setRefreshTick((tick) => tick + 1);
+      refreshProjects();
     } catch (e) {
       setDelError(e instanceof ApiError ? e.message : t('Gagal menghapus proyek', 'Failed to delete project'));
     } finally {
@@ -463,239 +505,238 @@ export default function StudioPage() {
 
   const cards = useMemo(() => data?.projects ?? [], [data]);
   const filtered = q.trim().length > 0 || status !== 'all';
+  const activeOptionCount =
+    (customTitle.trim() ? 1 : 0) + (purpose ? 1 : 0) + (databaseEngine ? 1 : 0);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-10 px-4 py-6 sm:space-y-14 sm:px-8 sm:py-10">
-      <section
-        aria-labelledby="studio-heading"
-        className="grid gap-6 lg:grid-cols-[minmax(14rem,1fr)_minmax(0,2.25fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 xl:gap-x-12"
-      >
-        <div className="space-y-3 border-t-2 border-accent pt-4 lg:pt-6">
-          <h1
-            id="studio-heading"
-            className="max-w-[20ch] text-balance text-[clamp(1.8rem,3vw,2.7rem)] font-medium leading-[1.1] tracking-[-0.035em]"
-          >
-            {t('Mulai spesifikasi baru', 'Start a new specification')}
-          </h1>
-          <p className="max-w-2xl text-[14.5px] leading-relaxed text-ink-2">
-            {t(
-              'Tulis ide aplikasimu, atau pilih template di bawah untuk mulai.',
-              'Describe your app idea, or start with a template below.',
-            )}{' '}
-            <Link
-              href="/docs#panduan-prd"
-              className="font-medium text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+    <div className="mx-auto max-w-5xl space-y-10 px-4 py-6 sm:space-y-12 sm:px-8 sm:py-10">
+      {/* Calm Single-Column Composer + Templates */}
+      <section aria-labelledby="studio-heading" className="space-y-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h1
+              id="studio-heading"
+              className="font-editorial text-balance text-[clamp(2rem,3.6vw,2.85rem)] font-normal leading-[1.08] tracking-[-0.03em] text-ink"
             >
-              {t('Pelajari PRD dan lima dokumen pendukung.', 'Learn about PRD and the five core documents.')}
-            </Link>
-          </p>
+              {t('Mau merancang apa hari ini?', 'What are we designing today?')}
+            </h1>
+            <p className="mt-1.5 text-[14.5px] leading-relaxed text-ink-2">
+              {t(
+                'Tulis satu ide aplikasi. Studio membantu menyusun enam dokumen teknis yang saling terhubung.',
+                'Describe one app idea. The Studio turns it into six cross-referenced technical specs.',
+              )}
+            </p>
+          </div>
+          <Link
+            href="/docs#panduan-prd"
+            className="inline-flex shrink-0 items-center text-[13.5px] font-medium text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+          >
+            {t('Pelajari 6 dokumen inti', 'Learn the 6 core documents')}
+          </Link>
         </div>
 
-        <div className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          {hasModel === false && (
-            <div
-              role="status"
-              className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm"
+        {hasModel === false && (
+          <div
+            role="status"
+            className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-warn/30 bg-warn-soft px-4 py-3 text-sm"
+          >
+            <span className="flex items-start gap-2.5 text-ink">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+              <span>
+                {t(
+                  'Belum ada model AI terhubung. Tanpa model, wawancara tidak bisa berjalan dan proyek akan berhenti di tengah jalan.',
+                  'No AI model is connected yet. Without a model, interviews and document generation cannot run.',
+                )}
+              </span>
+            </span>
+            <Link
+              href="/models"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover"
             >
-              <span className="flex items-start gap-2.5 text-ink">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+              {t('Hubungkan model', 'Connect model')}
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            requestLaunch();
+          }}
+          className="rr-composer-frame overflow-hidden rounded-3xl border border-line bg-surface transition-all"
+        >
+          {selectedTemplate && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-accent-soft/55 px-4 py-2.5 text-xs sm:px-5">
+              <span className="flex items-center gap-2 font-medium text-accent-ink">
+                <TemplateIcon category={selectedTemplate.category} />
                 <span>
-                  {t(
-                    'Belum ada model AI terhubung. Tanpa model, wawancara tidak bisa berjalan dan proyek akan berhenti di tengah jalan.',
-                    'No AI model is connected yet. Without a model, interviews and document generation cannot run.',
-                  )}
+                  {t('Template aktif:', 'Active template:')} {selectedTemplate.name}
                 </span>
               </span>
-              <Link
-                href="/models"
-                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-accent-hover"
+              <button
+                type="button"
+                onClick={() => setSelectedTemplate(null)}
+                aria-label={t('Hapus pilihan template', 'Clear template selection')}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-accent-ink hover:bg-accent/15"
               >
-                {t('Hubungkan model', 'Connect model')}
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
           )}
 
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              requestLaunch();
-            }}
-            className="space-y-5 rounded-xl border border-line bg-surface p-4 sm:space-y-6 sm:p-6"
-          >
-            {selectedTemplate && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-accent-soft/70 px-3.5 py-2 text-xs">
-                <span className="flex items-center gap-2 font-medium text-accent-ink">
-                  <TemplateIcon category={selectedTemplate.category} />
-                  <span>
-                    {t('Template aktif:', 'Active template:')} {selectedTemplate.name}
-                  </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setSelectedTemplate(null)}
-                  aria-label={t('Hapus pilihan template', 'Clear template selection')}
-                  className="inline-flex h-11 w-11 items-center justify-center rounded-md text-accent-ink hover:bg-accent/15 sm:h-8 sm:w-8"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <label htmlFor="qs-title" className="block text-sm font-medium text-ink-2">
-                {t('Judul proyek', 'Project title')}{' '}
-                <span className="font-normal text-ink-3">
-                  {t('(otomatis jika kosong)', '(auto-generated if empty)')}
-                </span>
-              </label>
-              <input
-                id="qs-title"
-                maxLength={120}
-                value={customTitle}
-                onChange={(e) => setCustomTitle(e.target.value)}
-                placeholder={t('Contoh: Kasir Bengkel Maju', 'e.g. Auto Repair Shop POS')}
-                className="w-full min-h-11 rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="quick-start-idea" className="block text-sm font-medium text-ink-2">
-                {t('Detail proyek', 'Project details')}
-              </label>
-              <textarea
-                id="quick-start-idea"
-                ref={composerRef}
-                rows={3}
-                maxLength={2000}
-                value={idea}
-                onChange={(e) => setIdea(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                    e.preventDefault();
-                    requestLaunch();
-                  }
-                }}
-                placeholder={t(
-                  'Contoh: Aplikasi kasir dan antrean servis untuk bengkel motor, dipakai 2 mekanik dan 1 admin, dengan nota kirim ke WhatsApp...',
-                  'e.g. POS and service queue app for a motorcycle workshop, used by 2 mechanics and 1 admin, sending receipts via WhatsApp...',
-                )}
-                className="w-full resize-none rounded-lg border border-line-strong bg-canvas/70 px-3.5 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
-              />
-            </div>
-
-            <fieldset className="space-y-2.5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <legend className="text-xs font-medium text-ink-2">
-                  {t('Dokumen ini akan dipakai untuk apa?', 'What will these documents be used for?')}
-                  <span className="ml-1 font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
-                </legend>
-                <button
-                  type="button"
-                  onClick={() => setPurposeHelpOpen(true)}
-                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-                >
-                  {t('Bantu pilih', 'Help me choose')}
-                </button>
-              </div>
-              <div className="grid gap-1 rounded-md border border-line bg-sidebar p-1 min-[700px]:grid-cols-3">
-                {purposeOptions.map((opt) => {
-                  const active = purpose === opt.value;
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setPurpose(active ? null : opt.value)}
-                      className={cn(
-                        'min-h-11 rounded-md px-3 py-2 text-left transition-colors',
-                        active
-                          ? 'bg-surface text-ink ring-1 ring-accent/40'
-                          : 'text-ink-2 hover:bg-surface/50 hover:text-ink',
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                        {active && (
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                          />
-                        )}
-                        <span className={active ? 'text-accent-ink' : 'text-ink'}>{opt.label}</span>
-                      </span>
-                      <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-3">
-                        {opt.hint}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              {purpose && (
-                <p className="text-[11.5px] text-ink-3">
-                  {t('Dipilih:', 'Selected:')}{' '}
-                  <span className="font-medium text-ink-2">{getPurposeLabel(purpose, locale)}</span>.{' '}
-                  {t('Klik lagi untuk membatalkan.', 'Click again to clear.')}
-                </p>
+          <div className="p-4 sm:p-5">
+            <label htmlFor="quick-start-idea" className="sr-only">
+              {t('Detail ide aplikasi', 'App idea details')}
+            </label>
+            <textarea
+              id="quick-start-idea"
+              ref={composerRef}
+              rows={3}
+              maxLength={2000}
+              value={idea}
+              onChange={(e) => setIdea(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  requestLaunch();
+                }
+              }}
+              placeholder={t(
+                'Contoh: Aplikasi kasir dan antrean servis untuk bengkel motor, dipakai 2 mekanik dan 1 admin, dengan nota kirim ke WhatsApp...',
+                'e.g. POS and service queue app for a motorcycle workshop, used by 2 mechanics and 1 admin, sending receipts via WhatsApp...',
               )}
-            </fieldset>
+              className="w-full resize-none bg-transparent text-[15px] leading-relaxed text-ink placeholder:text-ink-3 focus:outline-none"
+            />
+          </div>
 
-            <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-ink-2">
-                {t('Target database', 'Target database')}
-                <span className="ml-1 font-normal text-ink-3">
-                  {t('(opsional, otomatis jika kosong)', '(optional, auto if empty)')}
-                </span>
-              </legend>
-              <div className="grid grid-cols-2 gap-1 rounded-md border border-line bg-sidebar p-1 min-[700px]:grid-cols-4">
-                {(['postgresql', 'mysql', 'sqlite', 'prisma'] as DatabaseEngine[]).map((engine) => {
-                  const active = databaseEngine === engine;
-                  const subtitle =
-                    engine === 'postgresql'
-                      ? 'SQL · JSONB'
-                      : engine === 'mysql'
-                        ? 'InnoDB · SQL'
-                        : engine === 'sqlite'
-                          ? t('Ringan · file/libSQL', 'Lightweight · libSQL')
-                          : 'ORM · schema.prisma';
-                  return (
-                    <button
-                      key={engine}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setDatabaseEngine(active ? null : engine)}
-                      className={cn(
-                        'min-h-11 rounded-md px-2.5 py-2 text-left transition-colors sm:min-h-10 sm:px-3 sm:py-1.5',
-                        active
-                          ? 'bg-surface text-ink ring-1 ring-accent/40'
-                          : 'text-ink-2 hover:bg-surface/50 hover:text-ink',
-                      )}
-                    >
-                      <span className="flex items-center gap-1.5 text-[13px] font-medium">
-                        {active && (
-                          <span
-                            aria-hidden="true"
-                            className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
-                          />
-                        )}
-                        <span className={active ? 'text-accent-ink' : 'text-ink'}>
-                          {DATABASE_ENGINE_LABEL[engine]}
-                        </span>
-                      </span>
-                      <span className="block font-mono text-[10.5px] text-ink-3">{subtitle}</span>
-                    </button>
-                  );
-                })}
+          {/* Collapsible Opsi proyek drawer */}
+          {showOptions && (
+            <div
+              id="studio-project-options"
+              className="space-y-5 border-t border-line bg-sidebar/45 px-4 py-4 sm:px-5 sm:py-5"
+            >
+              <div className="space-y-1.5">
+                <label htmlFor="qs-title" className="block text-xs font-medium text-ink-2">
+                  {t('Judul proyek', 'Project title')}{' '}
+                  <span className="font-normal text-ink-3">
+                    {t('(otomatis jika kosong)', '(auto-generated if empty)')}
+                  </span>
+                </label>
+                <input
+                  id="qs-title"
+                  maxLength={120}
+                  value={customTitle}
+                  onChange={(e) => setCustomTitle(e.target.value)}
+                  placeholder={t('Contoh: Kasir Bengkel Maju', 'e.g. Auto Repair Shop POS')}
+                  className="min-h-10 w-full rounded-lg border border-line bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
+                />
               </div>
-            </fieldset>
 
-            {showOptions && (
-              <div className="rounded-lg bg-sidebar/70 px-4 py-3">
-                <div className="space-y-1.5">
+              <fieldset className="space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <legend className="text-xs font-medium text-ink-2">
+                    {t('Dokumen ini akan dipakai untuk apa?', 'What will these documents be used for?')}
+                    <span className="ml-1 font-normal text-ink-3">{t('(opsional)', '(optional)')}</span>
+                  </legend>
+                  <button
+                    type="button"
+                    onClick={() => setPurposeHelpOpen(true)}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 text-xs font-medium text-accent-ink underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+                  >
+                    {t('Bantu pilih', 'Help me choose')}
+                  </button>
+                </div>
+                <div className="grid gap-1.5 rounded-lg border border-line bg-surface p-1 min-[700px]:grid-cols-3">
+                  {purposeOptions.map((opt) => {
+                    const active = purpose === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setPurpose(active ? null : opt.value)}
+                        className={cn(
+                          'min-h-10 rounded-md px-3 py-2 text-left transition-colors',
+                          active
+                            ? 'bg-accent-soft/55 text-ink ring-1 ring-accent/40'
+                            : 'text-ink-2 hover:bg-subtle/60 hover:text-ink',
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                          {active && (
+                            <span
+                              aria-hidden="true"
+                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                            />
+                          )}
+                          <span className={active ? 'text-accent-ink' : 'text-ink'}>{opt.label}</span>
+                        </span>
+                        <span className="mt-0.5 block text-[11.5px] leading-snug text-ink-3">
+                          {opt.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+                <fieldset className="space-y-2">
+                  <legend className="text-xs font-medium text-ink-2">
+                    {t('Target database', 'Target database')}
+                    <span className="ml-1 font-normal text-ink-3">
+                      {t('(opsional, otomatis jika kosong)', '(optional, auto if empty)')}
+                    </span>
+                  </legend>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-line bg-surface p-1 sm:grid-cols-4">
+                    {(['postgresql', 'mysql', 'sqlite', 'prisma'] as DatabaseEngine[]).map((engine) => {
+                      const active = databaseEngine === engine;
+                      const subtitle =
+                        engine === 'postgresql'
+                          ? 'SQL · JSONB'
+                          : engine === 'mysql'
+                            ? 'InnoDB · SQL'
+                            : engine === 'sqlite'
+                              ? t('Ringan · libSQL', 'Light · libSQL')
+                              : 'ORM · Prisma';
+                      return (
+                        <button
+                          key={engine}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setDatabaseEngine(active ? null : engine)}
+                          className={cn(
+                            'min-h-10 rounded-md px-2.5 py-1.5 text-left transition-colors',
+                            active
+                              ? 'bg-accent-soft/55 text-ink ring-1 ring-accent/40'
+                              : 'text-ink-2 hover:bg-subtle/60 hover:text-ink',
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 text-[12.5px] font-medium">
+                            {active && (
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"
+                              />
+                            )}
+                            <span className={active ? 'text-accent-ink' : 'text-ink'}>
+                              {DATABASE_ENGINE_LABEL[engine]}
+                            </span>
+                          </span>
+                          <span className="block font-mono text-[10px] text-ink-3">{subtitle}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+
+                <div className="space-y-2">
                   <span className="block text-xs font-medium text-ink-2">
-                    {t('Warna penanda kartu', 'Card accent color')}
+                    {t('Warna kartu', 'Card color')}
                   </span>
                   <div
-                    className="flex flex-wrap items-center gap-2 pt-0.5"
+                    className="flex items-center gap-1.5"
                     role="radiogroup"
                     aria-label={t('Warna penanda', 'Accent color')}
                   >
@@ -708,15 +749,15 @@ export default function StudioPage() {
                         aria-label={t(`Warna ${c}`, `Color ${c}`)}
                         onClick={() => setAccent(c)}
                         className={cn(
-                          'flex h-9 w-9 items-center justify-center rounded-lg border transition-transform',
+                          'flex h-8 w-8 items-center justify-center rounded-lg border transition-transform',
                           accent === c
-                            ? 'border-ink scale-105 bg-surface'
-                            : 'border-transparent bg-surface/50 hover:border-line-strong',
+                            ? 'scale-105 border-ink bg-surface'
+                            : 'border-transparent bg-surface/60 hover:border-line-strong',
                         )}
                       >
                         <span
                           aria-hidden="true"
-                          className="h-4 w-4 rounded-full"
+                          className="h-3.5 w-3.5 rounded-full"
                           style={{ backgroundColor: c }}
                         />
                       </button>
@@ -724,33 +765,72 @@ export default function StudioPage() {
                   </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            <div className="flex flex-col gap-3 border-t border-line/70 pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                <AiOutputLangPicker />
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowOptions((v) => !v)}
-                  aria-expanded={showOptions}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>
-                    {showOptions
-                      ? t('Sembunyikan warna', 'Hide color')
-                      : t('Warna kartu', 'Card color')}
+          {/* Bottom Composer Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-line/70 bg-canvas/45 px-4 py-3 sm:px-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={showOptions}
+                aria-controls="studio-project-options"
+                onClick={() => setShowOptions((v) => !v)}
+                className={cn(
+                  'rr-btn inline-flex min-h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors',
+                  showOptions
+                    ? 'border-accent/45 bg-accent-soft/50 text-accent-ink'
+                    : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink',
+                )}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('Opsi proyek', 'Project options')}</span>
+                {activeOptionCount > 0 && (
+                  <span className="rounded bg-accent-soft px-1.5 py-0.2 font-mono text-[10.5px] text-accent-ink">
+                    {activeOptionCount}
                   </span>
-                </Button>
-                <span className="hidden xl:inline text-xs text-ink-3">
-                  {t('Ctrl/Cmd+Enter untuk mulai', 'Ctrl/Cmd+Enter to start')}
-                </span>
-              </div>
+                )}
+                <ChevronDown
+                  className={cn('h-3.5 w-3.5 transition-transform', showOptions && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
 
+              {purpose && (
+                <button
+                  type="button"
+                  onClick={() => setPurpose(null)}
+                  title={t('Klik untuk hapus pilihan tujuan', 'Click to clear purpose')}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-2 hover:border-line-strong hover:text-ink"
+                >
+                  <span>{getPurposeLabel(purpose, locale)}</span>
+                  <X className="h-3 w-3 text-ink-3" aria-hidden="true" />
+                </button>
+              )}
+
+              {databaseEngine && (
+                <button
+                  type="button"
+                  onClick={() => setDatabaseEngine(null)}
+                  title={t('Klik untuk hapus pilihan database', 'Click to clear database')}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line bg-surface px-2.5 font-mono text-[11px] font-medium text-ink-2 hover:border-line-strong hover:text-ink"
+                >
+                  <span>{DATABASE_ENGINE_LABEL[databaseEngine]}</span>
+                  <X className="h-3 w-3 text-ink-3" aria-hidden="true" />
+                </button>
+              )}
+
+              <AiOutputLangPicker compact showLabel />
+            </div>
+
+            <div className="flex w-full items-center justify-end gap-3 sm:w-auto">
+              <span className="hidden text-xs text-ink-3 lg:inline">
+                {t('Ctrl/Cmd+Enter untuk mulai', 'Ctrl/Cmd+Enter to start')}
+              </span>
               <Button
                 type="submit"
                 variant="primary"
-                className="min-h-11 w-full justify-center sm:min-h-10 sm:w-auto"
+                className="rr-cta-primary min-h-10 w-full justify-center rounded-full px-5 sm:w-auto"
                 disabled={creating || (!idea.trim() && !customTitle.trim() && !selectedTemplate)}
               >
                 <span>
@@ -761,91 +841,74 @@ export default function StudioPage() {
                 {!creating && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
               </Button>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
 
-        <section aria-labelledby="templates-heading" className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <h2 id="templates-heading" className="text-sm font-semibold text-ink">
-              {t('Mulai dari template', 'Start from a template')}
+        {/* Compact Quick-Start Templates Strip */}
+        {(templatesLoaded ? templates.length > 0 : true) && (
+          <div aria-labelledby="templates-heading" className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="templates-heading" className="text-xs font-medium text-ink-3">
+                {t('Mulai cepat dari template', 'Quick-start templates')}
+              </h2>
+            </div>
+
+            {!templatesLoaded ? (
+              <div className="flex flex-wrap gap-2" aria-hidden="true">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-9 w-36 rounded-lg bg-subtle/70 animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
+                {templates.map((tpl) => {
+                  const isSelected = selectedTemplate?.id === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => applyTemplate(tpl)}
+                      aria-pressed={isSelected}
+                      title={tpl.description}
+                      className={cn(
+                        'rr-btn inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors',
+                        isSelected
+                          ? 'border-accent/55 bg-accent-soft/65 font-medium text-accent-ink'
+                          : 'border-line bg-surface/75 text-ink-2 hover:border-line-strong hover:bg-surface hover:text-ink',
+                      )}
+                    >
+                      <TemplateIcon category={tpl.category} />
+                      <span>{tpl.name}</span>
+                      <span className="font-mono text-[10.5px] opacity-65">
+                        {categoryLabel[tpl.category] ?? tpl.category}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Existing Projects Near the Fold */}
+      <section aria-labelledby="projects-heading" className="space-y-5 border-t border-line pt-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2.5">
+            <h2
+              id="projects-heading"
+              className="font-editorial text-2xl font-normal tracking-[-0.02em] text-ink sm:text-[26px]"
+            >
+              {t('Proyekmu', 'Your projects')}
             </h2>
-            {templatesLoaded && (
-              <span className="font-mono text-xs text-ink-3">
-                {t(`${templates.length} titik awal`, `${templates.length} starters`)}
+            {data && (
+              <span className="rounded-md bg-sidebar px-2 py-0.5 font-mono text-xs text-ink-3">
+                {data.pagination.total}
               </span>
             )}
           </div>
 
-          {!templatesLoaded ? (
-            <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-1">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="h-24 bg-surface animate-pulse" />
-              ))}
-            </div>
-          ) : templates.length === 0 ? (
-            <p className="text-xs text-ink-3">
-              {t('Belum ada template tersimpan.', 'No templates saved yet.')}
-            </p>
-          ) : (
-            <div className="grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2 lg:grid-cols-1">
-              {templates.map((tpl) => {
-                const isSelected = selectedTemplate?.id === tpl.id;
-                return (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyTemplate(tpl)}
-                    aria-pressed={isSelected}
-                    className={cn(
-                      'group relative flex min-w-0 flex-col justify-between px-4 py-3.5 text-left transition-colors',
-                      isSelected ? 'bg-accent-soft/45' : 'bg-surface hover:bg-subtle/60',
-                    )}
-                  >
-                    {isSelected && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-0 top-3 bottom-3 w-[2.5px] rounded-r-full bg-accent"
-                      />
-                    )}
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-                        <h3
-                          className={cn(
-                            'text-sm font-semibold transition-colors',
-                            isSelected ? 'text-accent-ink' : 'text-ink group-hover:text-accent-ink',
-                          )}
-                        >
-                          {tpl.name}
-                        </h3>
-                        <span className="shrink-0 text-[11.5px] text-ink-3">
-                          {categoryLabel[tpl.category] ?? tpl.category}
-                        </span>
-                      </div>
-                      <p className="line-clamp-2 text-xs leading-relaxed text-ink-2">
-                        {tpl.description}
-                      </p>
-                    </div>
-                    {tpl.baselineAssumptions.length > 0 && (
-                      <p className="mt-2 truncate font-mono text-[11px] text-ink-3">
-                        {tpl.baselineAssumptions.slice(0, 2).join(' · ')}
-                      </p>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </section>
-
-      {/* Existing Projects */}
-      <section aria-labelledby="projects-heading" className="space-y-5 border-t border-line pt-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="projects-heading" className="text-xl font-semibold tracking-tight text-ink">
-            {t('Proyekmu', 'Your projects')}
-          </h2>
-
-          <div className="flex flex-col gap-2.5 w-full sm:w-auto sm:flex-row sm:items-center">
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
             <div className="relative flex-1 sm:w-64 sm:flex-none">
               <Search
                 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3"
@@ -857,7 +920,7 @@ export default function StudioPage() {
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t('Cari proyek...', 'Search projects...')}
                 aria-label={t('Cari proyek', 'Search projects')}
-                className="w-full min-h-11 sm:min-h-10 rounded-lg border border-line-strong bg-surface pl-9 pr-3 py-1.5 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
+                className="min-h-10 w-full rounded-lg border border-line bg-surface pl-9 pr-3 py-1.5 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent"
               />
             </div>
 
@@ -867,7 +930,7 @@ export default function StudioPage() {
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortKey)}
                 aria-label={t('Urutkan proyek', 'Sort projects')}
-                className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors focus:border-accent sm:min-h-10 sm:w-auto"
+                className="min-h-10 w-full rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink transition-colors focus:border-accent sm:w-auto"
               >
                 {sorts.map((s) => (
                   <option key={s.key} value={s.key}>
@@ -895,8 +958,10 @@ export default function StudioPage() {
                 aria-pressed={active}
                 onClick={() => setStatus(f.key)}
                 className={cn(
-                  'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors sm:min-h-9',
-                  active ? 'bg-ink text-canvas' : 'text-ink-2 hover:bg-subtle hover:text-ink',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 py-1 text-xs font-medium transition-colors',
+                  active
+                    ? 'bg-ink text-canvas'
+                    : 'text-ink-2 hover:bg-subtle hover:text-ink',
                 )}
               >
                 <span>{f.label}</span>
@@ -927,13 +992,13 @@ export default function StudioPage() {
         {!data && !error && (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-hidden="true">
             {[0, 1, 2].map((i) => (
-              <div key={i} className="h-40 rounded-xl border border-line bg-surface animate-pulse" />
+              <div key={i} className="h-44 rounded-2xl border border-line bg-surface animate-pulse" />
             ))}
           </div>
         )}
 
         {data && cards.length === 0 && (
-          <div className="rounded-xl border border-dashed border-line-strong bg-surface/50 px-6 py-10 text-center">
+          <div className="rounded-2xl border border-dashed border-line-strong bg-surface/55 px-6 py-10 text-center">
             <FolderOpen className="mx-auto h-7 w-7 text-ink-3" aria-hidden="true" />
             <h3 className="mt-3 text-base font-semibold text-ink">
               {filtered
@@ -976,7 +1041,7 @@ export default function StudioPage() {
                 <li key={p.id} className="group relative">
                   <Link
                     href={`/projects/${p.id}`}
-                    className="flex h-full flex-col justify-between rounded-xl border border-line bg-surface/85 p-5 transition-colors hover:border-line-strong hover:bg-surface"
+                    className="flex h-full flex-col justify-between rounded-3xl border border-line bg-surface p-5 transition-all hover:-translate-y-0.5 hover:border-line-strong hover:shadow-panel"
                   >
                     <div className="space-y-1.5 pr-8">
                       <div className="flex items-center gap-2">
@@ -1055,7 +1120,7 @@ export default function StudioPage() {
                         <button
                           type="button"
                           aria-label={t(`Opsi untuk ${p.name}`, `Options for ${p.name}`)}
-                          className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
                         >
                           <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                         </button>

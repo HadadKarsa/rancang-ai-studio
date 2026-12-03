@@ -105,7 +105,7 @@ export function RegisterForm({
             onChange={(e) => setName(e.target.value)}
             placeholder={t('Nama lengkapmu', 'Your full name')}
             aria-invalid={Boolean(errors.name)}
-            className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:outline-none"
+            className="min-h-11 w-full rounded-xl border border-line bg-canvas/55 px-4 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:bg-surface focus:outline-none"
           />
           {errors.name && <p className="text-xs text-danger-ink">{errors.name}</p>}
         </div>
@@ -122,7 +122,7 @@ export function RegisterForm({
             onChange={(e) => setEmail(e.target.value)}
             placeholder={t('nama@perusahaan.com', 'name@company.com')}
             aria-invalid={Boolean(errors.email)}
-            className="min-h-11 w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:outline-none"
+            className="min-h-11 w-full rounded-xl border border-line bg-canvas/55 px-4 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:bg-surface focus:outline-none"
           />
           {errors.email && <p className="text-xs text-danger-ink">{errors.email}</p>}
         </div>
@@ -131,7 +131,7 @@ export function RegisterForm({
           <label htmlFor="password" className="block text-xs font-medium text-ink-2">
             {t('Kata sandi', 'Password')}
           </label>
-          <div className="flex gap-2">
+          <div className="relative">
             <input
               id="password"
               type={showPassword ? 'text' : 'password'}
@@ -140,21 +140,25 @@ export function RegisterForm({
               onChange={(e) => setPassword(e.target.value)}
               placeholder={t('Minimal 8 karakter', 'At least 8 characters')}
               aria-invalid={Boolean(errors.password)}
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:outline-none"
+              className="min-h-11 w-full rounded-xl border border-line bg-canvas/55 py-2 pl-4 pr-11 text-sm text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:bg-surface focus:outline-none"
             />
-            <Button
+            <button
               type="button"
-              variant="secondary"
-              aria-label={showPassword ? t('Sembunyikan kata sandi', 'Hide password') : t('Tampilkan kata sandi', 'Show password')}
+              aria-label={
+                showPassword
+                  ? t('Sembunyikan kata sandi', 'Hide password')
+                  : t('Tampilkan kata sandi', 'Show password')
+              }
               aria-pressed={showPassword}
               onClick={() => setShowPassword((v) => !v)}
+              className="absolute right-1.5 top-1/2 inline-flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-subtle hover:text-ink"
             >
               {showPassword ? (
                 <EyeOff className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <Eye className="h-4 w-4" aria-hidden="true" />
               )}
-            </Button>
+            </button>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5 pt-0.5" aria-hidden="true">
@@ -191,7 +195,13 @@ export function RegisterForm({
           )}
         </div>
 
-        <Button type="submit" variant="primary" size="lg" className="mt-2 w-full" disabled={busy}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          className="rr-cta-primary mt-2 w-full rounded-full"
+          disabled={busy}
+        >
           {busy ? t('Membuat akun...', 'Creating account...') : t('Buat akun', 'Create account')}
         </Button>
       </form>

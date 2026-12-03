@@ -2,6 +2,21 @@
 
 All notable changes to Rencang-Rancang Studio are documented in this file, starting from v0.2.4.
 
+## [v0.3.3] - 2026-12-04
+
+### Changed
+- **Mineral Air & Ocean Cobalt Design System (`fresh.css`, `layout.tsx`, `/`):** Switched the global palette away from warm cream + red buttons to crisp Mineral Air surfaces with Ocean Cobalt accents and `Newsreader` editorial display typography, rebuilt `/` around a generous centered hero (`Rancang dulu, baru ngoding.`), wide 6-document interactive `StudioShowcaseStage`, compact why-spec block, dark `rencang` / `rancang` colophon, and collapsed FAQ accordion (`0 FAIL, 0 WARN` in `copy-lint`).
+- **Studio, Sidebar, TopBar, & Auth Cleanup:** Aligned sidebar and top-bar headers to `h-14` (`56px`), added a prominent `+ Proyek baru` sidebar button and live `Terbaru` project list synced across views, deduplicated Settings navigation, replaced the top-bar native `<select>` with a Radix `DropdownMenu` model switcher, simplified `/studio` into a calm composer with collapsible `Opsi proyek` and elevated `rounded-3xl` project cards, added an explicit `Bahasa hasil dokumen` label + tooltip beside the `ID | EN` output toggle, and centered `/login` & `/register` into an airy card with an inline password visibility toggle.
+- **Admin Default Connection UX (`/models`):** Default-checked `Jadikan koneksi utama (default)` when creating a new Admin managed connection.
+
+### Added
+- **Optional Custom HTTP Headers (`migrations/007_credential_custom_headers.sql`, `customHeaders.ts`):** Added validated, masked per-connection HTTP headers for Admin Managed connections and BYOK sessions with 1-click header examples (OpenRouter, Cloudflare Access, OpenAI Organization) on `/models`.
+
+### Fixed
+- **Multi-Provider Model Switching & Stale Fallback (`managed.ts`, `byokSession.ts`, `AppShell.tsx`, `models/page.tsx`):** Fixed credential selection when multiple provider connections share model IDs or define whitelists, kept browser managed selection in sync across pages, and always transmitted `X-Rancang-Model-Mode: managed` in managed mode so interviews and document generation never fall back to a stale model.
+- **Mermaid v12 Diagram Rendering (`repair.ts`, `MarkdownRenderer.tsx`, `prompts/index.ts`):** Added defensive client-side Mermaid syntax repair for LLM mistakes (bracketless quoted flowchart labels and semicolons inside `sequenceDiagram` messages), removed `visibility:hidden` from the measurement sandbox, aligned Mermaid theme variables to Mineral Air & Ocean Cobalt, and hardened Mermaid instructions in LLM prompts.
+- **Starter Templates for All Users (`migrations/008_system_templates_visibility.sql`, `templates.ts`, `seed.ts`):** Marked the 4 starter templates (`B2B Micro-SaaS`, `Mobile Marketplace`, `AI Agent Tool`, `Internal Ops Dashboard`) as system templates (`is_system = 1`) so non-owner users see quick-start templates on `/studio`.
+
 ## [v0.3.2] - 2026-12-01
 
 ### Changed

@@ -5,6 +5,7 @@ import type { ProviderId, ReasoningEffort } from '@/lib/db/enums';
 import type { RuntimeModelOverride } from './runtimeOverride';
 import { getManagedPublicConfig, resolveManagedProvider } from './managed';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from './limits';
+import { parseCustomHeadersJson, type CustomHeaders } from './customHeaders';
 
 /**
  * Credential resolution (T-302). Ephemeral (session-only) keys bypass the DB.
@@ -24,6 +25,8 @@ export interface ResolvedProvider {
   credentialId: string | null;
   /** Null when the preset asks for the provider's own default (v0.2.2 Slice A). */
   reasoningEffort: ReasoningEffort | null;
+  /** Optional custom HTTP headers configured for this provider. */
+  customHeaders?: CustomHeaders | null;
 }
 
 export async function resolveApiKey(userId: string, provider: ProviderId, ephemeralKey?: string): Promise<string> {
@@ -67,6 +70,7 @@ export async function resolveProvider(input: {
       presetId: null,
       credentialId: null,
       reasoningEffort: reasoningEffort ?? null,
+      customHeaders: input.runtimeOverride.customHeaders ?? null,
     };
   }
 
@@ -84,6 +88,7 @@ export async function resolveProvider(input: {
   if (preset) {
     let apiKey: string;
     let credentialBaseUrl: string | null = null;
+    let customHeaders: CustomHeaders | null = null;
     if (input.ephemeralKey) {
       apiKey = input.ephemeralKey;
     } else if (preset.credentialId) {
@@ -95,10 +100,12 @@ export async function resolveProvider(input: {
       if (!row) throw new ProviderNotConfiguredError(preset.provider);
       apiKey = decryptKey({ encryptedKeyB64: row.encrypted_key_b64, keyIvB64: row.key_iv_b64, keyTagB64: row.key_tag_b64 });
       credentialBaseUrl = row.base_url ?? null;
+      customHeaders = parseCustomHeadersJson(row.custom_headers_json);
     } else {
       apiKey = await resolveApiKey(input.userId, preset.provider, input.ephemeralKey);
       const activeRow = await getActiveCredentialForProvider(input.userId, preset.provider);
       credentialBaseUrl = activeRow?.base_url ?? null;
+      customHeaders = parseCustomHeadersJson(activeRow?.custom_headers_json);
     }
     return {
       provider: preset.provider,
@@ -113,6 +120,7 @@ export async function resolveProvider(input: {
       presetId: preset.id,
       credentialId: preset.credentialId,
       reasoningEffort: preset.reasoningEffort,
+      customHeaders,
     };
   }
 

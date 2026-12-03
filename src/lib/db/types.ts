@@ -3,6 +3,7 @@
  * One mapper per entity. 03_DATABASE §1.2 / T-103.
  */
 import type { DocumentType, DocumentStatus, ProjectStatus, ProjectPurpose, DatabaseEngine, InterviewStatus, MessageRole, ProviderId, GenerationKind, GenerationStatus, VersionSource, ShareScope, ShareAccess, Viewport, TemplateCategory, ReasoningEffort } from './enums';
+import { maskCustomHeadersForPublic, parseCustomHeadersJson } from '@/lib/llm/customHeaders';
 
 export interface UserRow {
   id: string; email: string; email_verified_at: string | null; name: string | null;
@@ -99,15 +100,19 @@ export interface ProviderCredentialRow {
   encrypted_key_b64: string; key_iv_b64: string; key_tag_b64: string; key_last4: string;
   base_url: string | null; is_active: 0 | 1; is_valid: 0 | 1 | null;
   last_validated_at: string | null; cached_models_json: string | null;
-  allowed_models_json?: string | null; created_at: string; updated_at: string;
+  allowed_models_json?: string | null; custom_headers_json?: string | null;
+  created_at: string; updated_at: string;
 }
-/** Serialized to clients - never contains key material. */
+/** Serialized to clients - never contains key material or sensitive header secrets. */
 export interface ProviderCredentialPublic {
   id: string; provider: ProviderId; label: string; keyLast4: string;
   baseUrl: string | null; isActive: boolean; isValid: boolean | null;
   lastValidatedAt: string | null; cachedModels: string[];
   /** Null means all cached models are exposed; string[] is an explicit admin whitelist (v0.2.7). */
-  allowedModels: string[] | null; createdAt: string;
+  allowedModels: string[] | null;
+  /** Masked custom HTTP headers configured on this credential (null when none). */
+  customHeaders: Record<string, string> | null;
+  createdAt: string;
 }
 export function mapCredentialPublic(r: ProviderCredentialRow): ProviderCredentialPublic {
   return {
@@ -121,6 +126,7 @@ export function mapCredentialPublic(r: ProviderCredentialRow): ProviderCredentia
     lastValidatedAt: r.last_validated_at,
     cachedModels: parseCachedModels(r.cached_models_json),
     allowedModels: parseNullableModelList(r.allowed_models_json),
+    customHeaders: maskCustomHeadersForPublic(parseCustomHeadersJson(r.custom_headers_json)),
     createdAt: r.created_at,
   };
 }

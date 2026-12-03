@@ -14,7 +14,7 @@ export function LanguageToggle({ className }: { className?: string }) {
       role="group"
       aria-label={locale === 'en' ? 'Interface language' : 'Bahasa antarmuka'}
       className={cn(
-        'inline-flex min-h-11 items-center gap-1 rounded-lg border border-line-strong bg-surface p-1 font-mono text-[13px]',
+        'inline-flex min-h-10 items-center gap-0.5 rounded-lg border border-line bg-surface/85 p-1 font-mono text-[12.5px]',
         className,
       )}
     >
@@ -23,7 +23,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === 'id'}
         onClick={() => setLocale('id')}
         className={cn(
-          'inline-flex min-h-9 min-w-10 cursor-pointer items-center justify-center rounded-md px-2.5 text-[13px] font-medium transition-colors',
+          'inline-flex min-h-8 min-w-9 cursor-pointer items-center justify-center rounded-md px-2 text-[12.5px] font-medium transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
           locale === 'id' ? 'bg-accent-soft text-accent-ink' : 'text-ink-3 hover:text-ink',
         )}
@@ -35,7 +35,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         aria-pressed={locale === 'en'}
         onClick={() => setLocale('en')}
         className={cn(
-          'inline-flex min-h-9 min-w-10 cursor-pointer items-center justify-center rounded-md px-2.5 text-[13px] font-medium transition-colors',
+          'inline-flex min-h-8 min-w-9 cursor-pointer items-center justify-center rounded-md px-2 text-[12.5px] font-medium transition-colors',
           'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
           locale === 'en' ? 'bg-accent-soft text-accent-ink' : 'text-ink-3 hover:text-ink',
         )}
@@ -51,31 +51,40 @@ export function LanguageToggle({ className }: { className?: string }) {
  */
 export function AiOutputLangPicker({
   compact = false,
+  showLabel = !compact,
   className,
 }: {
   compact?: boolean;
+  showLabel?: boolean;
   className?: string;
 }) {
   const { outputLang, setOutputLang, t } = useLocale();
+  const helperText = t(
+    'Menentukan bahasa pertanyaan wawancara & seluruh 6 dokumen spesifikasi yang dihasilkan AI (bukan bahasa menu aplikasi).',
+    'Sets the language used by AI for interview questions and all 6 generated specification documents (separate from the UI language).',
+  );
   return (
-    <div className={cn('inline-flex items-center gap-2', className)}>
-      {!compact && (
+    <div
+      title={helperText}
+      className={cn('inline-flex flex-wrap items-center gap-2', className)}
+    >
+      {showLabel && (
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-2">
           <Languages className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
-          <span>{t('Bahasa dokumen AI', 'AI document language')}</span>
+          <span>{t('Bahasa hasil dokumen:', 'Output doc language:')}</span>
         </span>
       )}
       <div
         role="group"
         aria-label={t('Bahasa output dokumen AI', 'AI generated document language')}
-        className="inline-flex items-center rounded-lg border border-line bg-sidebar/80 p-0.5 text-[11.5px]"
+        className="inline-flex items-center rounded-xl border border-line bg-sidebar/80 p-0.5 text-[11.5px]"
       >
         <button
           type="button"
           aria-pressed={outputLang === 'id'}
           onClick={() => setOutputLang('id')}
           className={cn(
-            'min-h-8 cursor-pointer rounded-md px-2.5 font-medium transition-colors',
+            'min-h-8 cursor-pointer rounded-lg px-2.5 font-medium transition-colors',
             'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
             outputLang === 'id' ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
           )}
@@ -87,7 +96,7 @@ export function AiOutputLangPicker({
           aria-pressed={outputLang === 'en'}
           onClick={() => setOutputLang('en')}
           className={cn(
-            'min-h-8 cursor-pointer rounded-md px-2.5 font-medium transition-colors',
+            'min-h-8 cursor-pointer rounded-lg px-2.5 font-medium transition-colors',
             'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus',
             outputLang === 'en' ? 'bg-surface text-ink shadow-xs' : 'text-ink-3 hover:text-ink',
           )}

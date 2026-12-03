@@ -3,6 +3,8 @@ import { mapCredentialPublic, mapLlmPreset, type LlmPreset, type LlmPresetRow, t
 import type { ProviderId, ReasoningEffort } from '../enums';
 import { newId, nowIso } from '@/lib/ids';
 import { DEFAULT_MAX_OUTPUT_TOKENS } from '@/lib/llm/limits';
+import { serializeCustomHeaders, type CustomHeaders } from '@/lib/llm/customHeaders';
+import { ValidationError } from '@/lib/errors';
 
 // ── provider_credentials ─────────────────────────────────────────────────────
 
@@ -20,31 +22,71 @@ export interface SaveCredentialInput {
   cachedModels?: string[] | null;
   /** Optional admin whitelist of allowed model ids; null exposes all cached models (v0.2.7). */
   allowedModels?: string[] | null;
+  /** Optional custom HTTP headers required by the provider (migration 007). */
+  customHeaders?: CustomHeaders | null;
+}
+
+async function hasCustomHeadersColumn(): Promise<boolean> {
+  const cols = await query<{ name: string }>('PRAGMA table_info(provider_credentials)');
+  return cols.some((c) => c.name === 'custom_headers_json');
 }
 
 export async function createCredential(input: SaveCredentialInput): Promise<ProviderCredentialPublic> {
   const id = newId('crd');
   const now = nowIso();
-  await execute(
-    `INSERT INTO provider_credentials
-       (id, user_id, provider, label, encrypted_key_b64, key_iv_b64, key_tag_b64, key_last4, base_url, is_active, cached_models_json, allowed_models_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-    [
-      id,
-      input.userId,
-      input.provider,
-      input.label,
-      input.encryptedKeyB64,
-      input.keyIvB64,
-      input.keyTagB64,
-      input.keyLast4,
-      input.baseUrl ?? null,
-      serializeCachedModels(input.cachedModels),
-      serializeCachedModels(input.allowedModels),
-      now,
-      now,
-    ],
-  );
+  const hasHeadersCol = await hasCustomHeadersColumn();
+  const serializedHeaders = serializeCustomHeaders(input.customHeaders);
+
+  if (serializedHeaders && !hasHeadersCol) {
+    throw new ValidationError(
+      'Database belum menjalankan migrasi 007 (custom_headers_json). Jalankan pnpm db:migrate terlebih dahulu.',
+    );
+  }
+
+  if (hasHeadersCol) {
+    await execute(
+      `INSERT INTO provider_credentials
+         (id, user_id, provider, label, encrypted_key_b64, key_iv_b64, key_tag_b64, key_last4, base_url, is_active, cached_models_json, allowed_models_json, custom_headers_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.userId,
+        input.provider,
+        input.label,
+        input.encryptedKeyB64,
+        input.keyIvB64,
+        input.keyTagB64,
+        input.keyLast4,
+        input.baseUrl ?? null,
+        serializeCachedModels(input.cachedModels),
+        serializeCachedModels(input.allowedModels),
+        serializedHeaders,
+        now,
+        now,
+      ],
+    );
+  } else {
+    await execute(
+      `INSERT INTO provider_credentials
+         (id, user_id, provider, label, encrypted_key_b64, key_iv_b64, key_tag_b64, key_last4, base_url, is_active, cached_models_json, allowed_models_json, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      [
+        id,
+        input.userId,
+        input.provider,
+        input.label,
+        input.encryptedKeyB64,
+        input.keyIvB64,
+        input.keyTagB64,
+        input.keyLast4,
+        input.baseUrl ?? null,
+        serializeCachedModels(input.cachedModels),
+        serializeCachedModels(input.allowedModels),
+        now,
+        now,
+      ],
+    );
+  }
   const row = await getCredentialRowById(id);
   if (!row) throw new Error('credential insert vanished');
   return mapCredentialPublic(row);
@@ -103,6 +145,26 @@ export async function updateCredentialAllowedModels(
   await execute(
     'UPDATE provider_credentials SET allowed_models_json = ?, updated_at = ? WHERE id = ? AND user_id = ?',
     [allowedModels === null ? null : JSON.stringify(allowedModels), nowIso(), id, userId],
+  );
+  const row = await getCredentialRowForUser(id, userId);
+  return row ? mapCredentialPublic(row) : null;
+}
+
+/** Update optional custom HTTP headers for a stored managed credential (null clears headers). */
+export async function updateCredentialCustomHeaders(
+  id: string,
+  userId: string,
+  customHeaders: CustomHeaders | null,
+): Promise<ProviderCredentialPublic | null> {
+  const hasHeadersCol = await hasCustomHeadersColumn();
+  if (!hasHeadersCol) {
+    throw new ValidationError(
+      'Database belum menjalankan migrasi 007 (custom_headers_json). Jalankan pnpm db:migrate terlebih dahulu.',
+    );
+  }
+  await execute(
+    'UPDATE provider_credentials SET custom_headers_json = ?, updated_at = ? WHERE id = ? AND user_id = ?',
+    [serializeCustomHeaders(customHeaders), nowIso(), id, userId],
   );
   const row = await getCredentialRowForUser(id, userId);
   return row ? mapCredentialPublic(row) : null;

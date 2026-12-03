@@ -98,6 +98,7 @@ async function prepareBatch(opts: BatchOptions): Promise<BatchContext> {
   const model = buildModel({
     provider: resolved.provider, modelId: resolved.modelId, apiKey: resolved.apiKey,
     baseUrl: resolved.baseUrl, presetBaseUrl: resolved.presetBaseUrl,
+    customHeaders: resolved.customHeaders,
   });
   const template = project.templateId ? await getTemplateById(project.templateId) : null;
   const assets = await listInjectedAssets(opts.projectId);

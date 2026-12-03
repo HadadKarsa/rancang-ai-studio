@@ -1,7 +1,11 @@
 import { getDb, applyPragmas } from '../src/lib/db/client';
 import { runMigrations } from '../src/lib/db/migrate';
 import { getOrCreateLocalUser } from '../src/lib/db/repositories/users';
-import { createTemplate, getTemplateBySlug } from '../src/lib/db/repositories/templates';
+import {
+  createTemplate,
+  getTemplateBySlugOrPrefix,
+  markTemplateAsSystem,
+} from '../src/lib/db/repositories/templates';
 import { createPreset, getDefaultPreset } from '../src/lib/db/repositories/credentials';
 import { createTag } from '../src/lib/db/repositories/templates';
 import type { TemplateCategory } from '../src/lib/db/enums';
@@ -71,10 +75,17 @@ async function main() {
   console.log(`local user: ${user.email} (${user.id})`);
 
   for (const t of SYSTEM_TEMPLATES) {
-    const existing = await getTemplateBySlug(t.slug);
-    if (existing) continue;
+    const existing = await getTemplateBySlugOrPrefix(t.slug);
+    if (existing) {
+      if (!existing.isSystem) {
+        await markTemplateAsSystem(existing.id);
+        console.log(`template promoted to system: ${existing.slug}`);
+      }
+      continue;
+    }
     await createTemplate({
-      userId: user.id, name: t.name, description: t.description, category: t.category,
+      userId: user.id, slug: t.slug, isSystem: true,
+      name: t.name, description: t.description, category: t.category,
       icon: t.icon, accentColor: t.accentColor,
       baselineAssumptions: t.baselineAssumptions, defaultQuestions: t.defaultQuestions,
     });

@@ -44,7 +44,14 @@ export async function startInterviewTurn(input: {
     fallbackProvider: 'custom',
     fallbackModelId: 'deepseek-chat',
   });
-  const model = buildModel({ provider: resolved.provider, modelId: resolved.modelId, apiKey: resolved.apiKey, baseUrl: resolved.baseUrl, presetBaseUrl: resolved.presetBaseUrl });
+  const model = buildModel({
+    provider: resolved.provider,
+    modelId: resolved.modelId,
+    apiKey: resolved.apiKey,
+    baseUrl: resolved.baseUrl,
+    presetBaseUrl: resolved.presetBaseUrl,
+    customHeaders: resolved.customHeaders,
+  });
 
   const transcript = await listMessages(session.id);
   const userCount = await countUserMessages(session.id);
